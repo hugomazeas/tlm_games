@@ -4,6 +4,7 @@ namespace App\Games\PingPong\Controllers;
 
 use App\Games\PingPong\Models\PingPongLobby;
 use App\Games\PingPong\Models\PingPongMatch;
+use App\Games\PingPong\Models\PingPongSeason;
 use App\Games\PingPong\Services\PointAwardsService;
 use App\Http\Controllers\Controller;
 use App\Models\Player;
@@ -41,7 +42,21 @@ class PingPongController extends Controller
     {
         $player = Player::findOrFail($id);
 
-        return view('games.ping-pong.player', compact('player'));
+        // Where they finished in each past season they played (the stats above are all-time; ELO is this season's).
+        $pastSeasons = PingPongSeason::whereNotNull('ended_at')
+            ->latest('ended_at')
+            ->get()
+            ->map(fn (PingPongSeason $season) => [
+                'season' => $season,
+                'standing' => $season->standingOf($player->id, '1v1'),
+            ])
+            ->filter(fn (array $row) => $row['standing']);
+
+        return view('games.ping-pong.player', [
+            'player' => $player,
+            'currentSeason' => PingPongSeason::current(),
+            'pastSeasons' => $pastSeasons,
+        ]);
     }
 
     public function matchup(int $playerA, int $playerB)

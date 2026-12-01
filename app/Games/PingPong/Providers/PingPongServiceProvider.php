@@ -3,6 +3,7 @@
 namespace App\Games\PingPong\Providers;
 
 use App\Games\PingPong\Console\Commands\GenerateVapidKeysCommand;
+use App\Games\PingPong\Console\Commands\NewSeasonCommand;
 use App\Games\PingPong\Services\Leaderboards\DoublesEloRankingProvider;
 use App\Games\PingPong\Services\Leaderboards\EloRankingProvider;
 use App\Services\LeaderboardService;
@@ -24,6 +25,7 @@ class PingPongServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([
                 GenerateVapidKeysCommand::class,
+                NewSeasonCommand::class,
             ]);
         }
 

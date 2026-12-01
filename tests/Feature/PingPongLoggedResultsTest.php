@@ -245,6 +245,27 @@ class PingPongLoggedResultsTest extends TestCase
         $this->assertSame(1200, app(EloService::class)->getEloFromHistory($this->ada->id));
     }
 
+    public function test_undo_is_refused_once_a_new_season_has_started(): void
+    {
+        $this->logSingles([[11, 5]])->assertCreated();
+        $logged = PingPongMatch::sole();
+
+        $this->travel(1)->minute();
+        app(EloService::class)->startNewSeason();
+
+        $this->deleteJson("/games/ping-pong/api/logged-results/{$logged->id}")
+            ->assertUnprocessable()->assertJsonValidationErrors('match');
+        $this->assertSame(1200, $this->elo($this->ada));
+    }
+
+    public function test_games_played_before_the_season_started_cannot_be_logged(): void
+    {
+        app(EloService::class)->startNewSeason();
+
+        $this->logSingles([[11, 6]], ['played_at' => '2026-10-28T14:30:00-04:00'])
+            ->assertUnprocessable()->assertJsonValidationErrors('played_at');
+    }
+
     public function test_undo_must_start_from_the_latest_game(): void
     {
         $this->logSingles([[11, 5], [11, 8]])->assertCreated();

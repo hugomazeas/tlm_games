@@ -147,6 +147,21 @@ public function boot(): void
 - `game_types` DB table — metadata for each game (icon, color, leaderboard column definitions)
 - Leaderboard columns are defined as JSON on the `game_types` table and rendered dynamically
 
+### Ping pong seasons
+
+- `ping_pong_seasons`: one open (`ended_at` null; the migration opened Season 1 at the first match).
+  `php artisan pingpong:new-season [name]` (asks first) ends it: its final leaderboard per mode goes
+  in `standings` (everyone with a ranked match in it, by ELO, ties sharing a rank), every ELO goes
+  back to 1200 and the next season opens (`EloService::startNewSeason`).
+- The reset is in the change log too: a `season_reset` row per player and mode (no match, minus their
+  total), so **ELO = 1200 + the sum of a player's changes** still holds wherever it's rebuilt (win
+  probability). Code that walks changes by match or by day must skip `season_reset` or start at
+  `PingPongSeason::lastResetAt()`: the ELO graphs (profile, stats page, home league chart) use
+  `PingPongRatingChange::currentSeason()`, the champion columns and rank arrows start at the reset.
+- Profiles: stats stay all-time, ELO is this season's (`ping_pong_ratings`); "Past Seasons" lists the
+  player's final 1v1 rank and ELO in each (2v2 standings are saved, not shown). Win streaks (and their bonuses) carry across seasons.
+- A logged result can't be undone, or backdated, across a reset. Tests: `tests/Feature/PingPongSeasonsTest.php`.
+
 ### Ping pong lights (Home Assistant)
 
 Spec: `docs/superpowers/specs/2026-11-27-ping-pong-lights-design.md`. Each office can connect the

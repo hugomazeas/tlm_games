@@ -5,6 +5,8 @@ namespace App\Games\PingPong\Services;
 use App\Games\PingPong\Models\PingPongMatch;
 use App\Games\PingPong\Models\PingPongRating;
 use App\Games\PingPong\Models\PingPongRatingChange;
+use App\Games\PingPong\Models\PingPongSeason;
+use Illuminate\Support\Facades\DB;
 
 class EloService
 {
@@ -158,6 +160,64 @@ class EloService
         }
 
         return $this->applySinglesResult($match);
+    }
+
+    /**
+     * End the current season and open the next. The ended season keeps its final
+     * leaderboard per mode: everyone with a ranked match in it (not only the last
+     * two weeks' regulars), by ELO, ties sharing a rank. Then every ELO goes back to
+     * 1200, written to the change log too (`season_reset`, no match, minus the
+     * player's total) so ELO stays 1200 + the sum of the changes wherever it's
+     * rebuilt from them (win probability).
+     */
+    public function startNewSeason(?string $name = null): PingPongSeason
+    {
+        return DB::transaction(function () use ($name): PingPongSeason {
+            $season = PingPongSeason::current();
+            $now = now();
+
+            $standings = [];
+            foreach (['1v1', '2v2'] as $mode) {
+                $playerIds = PingPongRatingChange::where('mode', $mode)
+                    ->currentSeason()
+                    ->distinct()
+                    ->pluck('player_id');
+
+                $elos = PingPongRating::where('mode', $mode)
+                    ->whereIn('player_id', $playerIds)
+                    ->pluck('elo_rating', 'player_id')
+                    ->sortDesc();
+
+                $standings[$mode] = $elos->map(fn (int $elo, int $playerId) => [
+                    'player_id' => $playerId,
+                    'rank' => $elos->filter(fn (int $other) => $other > $elo)->count() + 1,
+                    'elo_rating' => $elo,
+                ])->values()->all();
+            }
+
+            $totals = PingPongRatingChange::selectRaw('player_id, mode, SUM(rating_change) AS total')
+                ->groupBy('player_id', 'mode')
+                ->havingRaw('SUM(rating_change) != 0')
+                ->get();
+
+            foreach ($totals as $total) {
+                PingPongRatingChange::create([
+                    'player_id' => $total->player_id,
+                    'mode' => $total->mode,
+                    'type' => 'season_reset',
+                    'rating_change' => -(int) $total->total,
+                ]);
+            }
+
+            PingPongRating::query()->update(['elo_rating' => self::DEFAULT_RATING]);
+
+            $season->update(['ended_at' => $now, 'standings' => $standings]);
+
+            return PingPongSeason::create([
+                'name' => $name ?? 'Season '.(PingPongSeason::count() + 1),
+                'started_at' => $now,
+            ]);
+        });
     }
 
     /**

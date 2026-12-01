@@ -3,6 +3,7 @@
 namespace App\Games\PingPong\Services;
 
 use App\Games\PingPong\Models\PingPongMatch;
+use App\Games\PingPong\Models\PingPongSeason;
 use App\Models\Player;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -84,6 +85,11 @@ class LoggedResultService
             throw ValidationException::withMessages(['match' => "A logged result can only be undone in its first {$minutes} minutes."]);
         }
 
+        // Its ELO went into a season that's over: taking it back now would come off this one's.
+        if ($match->logged_at->lt(PingPongSeason::lastResetAt() ?? $match->logged_at)) {
+            throw ValidationException::withMessages(['match' => 'A new season has started since: this result can no longer be undone.']);
+        }
+
         $later = $this->rankedMatchesOf($match->mode, $this->playerIdsOf($match))
             ->where('id', '!=', $match->id)
             ->where(function ($query) use ($match): void {
@@ -118,6 +124,10 @@ class LoggedResultService
 
         if ($firstEndedAt->lt(now()->setTimezone($timezone)->startOfDay())) {
             throw ValidationException::withMessages(['played_at' => 'Only games played today can be logged.']);
+        }
+
+        if ($firstEndedAt->lt(PingPongSeason::lastResetAt() ?? $firstEndedAt)) {
+            throw ValidationException::withMessages(['played_at' => 'A new season started after that: only games played since can be logged.']);
         }
 
         $latest = $this->rankedMatchesOf($mode, $playerIds)
