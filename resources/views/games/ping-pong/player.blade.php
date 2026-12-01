@@ -140,6 +140,23 @@
         color: #3b82f6;
     }
 
+    .pps .season-list { display: flex; flex-direction: column; gap: 8px; }
+    .pps .season-row {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: 16px;
+        padding: 12px 16px;
+        background: rgba(255,255,255,0.03);
+        border: 1px solid rgba(255,255,255,0.05);
+        border-radius: 8px;
+    }
+    .pps .season-name { font-weight: 700; }
+    .pps .season-name span,
+    .pps .season-standing span { display: block; font-size: 0.8rem; font-weight: 400; color: rgba(255,255,255,0.5); }
+    .pps .season-standing { text-align: right; }
+    .pps .season-standing strong { font-size: 1.2rem; color: #fbbf24; }
+
     .pps .h2h-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -716,7 +733,7 @@
         <!-- ELO Hero Card -->
         <div class="elo-hero">
             <div class="elo-hero-value" x-text="stats.elo_rating ?? '-'"></div>
-            <div class="elo-hero-label">ELO Rating</div>
+            <div class="elo-hero-label">{{ $currentSeason->name }} ELO</div>
             <div class="elo-hero-peak">
                 Peak: <span x-text="stats.highest_elo ?? '-'"></span>
             </div>
@@ -794,6 +811,26 @@
             </div>
         </div>
     </div>
+
+    @if ($pastSeasons->isNotEmpty())
+        <div class="section">
+            <h2>Past Seasons</h2>
+            <div class="season-list">
+                @foreach ($pastSeasons as $row)
+                    <div class="season-row">
+                        <div class="season-name">
+                            {{ $row['season']->name }}
+                            <span>{{ $row['season']->started_at->format('M Y') }} – {{ $row['season']->ended_at->format('M Y') }}</span>
+                        </div>
+                        <div class="season-standing">
+                            <strong>#{{ $row['standing']['rank'] }}</strong>
+                            <span>{{ $row['standing']['elo_rating'] }} ELO</span>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
 
     <!-- ELO History -->
     <div class="section">

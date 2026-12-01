@@ -16,6 +16,7 @@ use App\Games\PingPong\Models\PingPongPoint;
 use App\Games\PingPong\Models\PingPongRating;
 use App\Games\PingPong\Models\PingPongRatingChange;
 use App\Games\PingPong\Models\PingPongRecording;
+use App\Games\PingPong\Models\PingPongSeason;
 use App\Games\PingPong\Services\ClipExtractionService;
 use App\Games\PingPong\Services\EloService;
 use App\Games\PingPong\Services\MatchupAnalysisService;
@@ -258,8 +259,11 @@ class PingPongApiController extends Controller
      */
     private function attachRankDeltas($entries, string $mode)
     {
+        // Since the season started, if that was today: the reset isn't a move.
+        $resetAt = PingPongSeason::lastResetAt();
         $todayDelta = PingPongRatingChange::where('mode', $mode)
-            ->where('created_at', '>=', Carbon::today())
+            ->where('type', '!=', 'season_reset')
+            ->where('created_at', '>=', $resetAt?->isAfter(Carbon::today()) ? $resetAt : Carbon::today())
             ->selectRaw('player_id, SUM(rating_change) as delta')
             ->groupBy('player_id')
             ->pluck('delta', 'player_id');
@@ -452,9 +456,11 @@ class PingPongApiController extends Controller
             return ['beats' => $beats, 'defenses' => $defenses, 'days' => $days];
         }
 
+        // This season's: ELO started over at 1200 when it began.
         $matches = PingPongMatch::whereNotNull('ended_at')
             ->where('mode', '1v1')
             ->whereNotNull('winner_id')
+            ->when(PingPongSeason::lastResetAt(), fn ($query, $resetAt) => $query->where('ended_at', '>=', $resetAt))
             ->orderBy('ended_at')
             ->orderBy('id')
             ->get(['id', 'player_left_id', 'player_right_id', 'winner_id', 'ended_at']);
@@ -1768,6 +1774,7 @@ class PingPongApiController extends Controller
 
         $changes = PingPongRatingChange::where('player_id', $id)
             ->where('mode', $mode)
+            ->currentSeason()
             ->orderBy('created_at')
             ->get();
 
@@ -1897,6 +1904,7 @@ class PingPongApiController extends Controller
         // Pull every rating change for the ranked players in chronological order.
         $changes = PingPongRatingChange::whereIn('player_id', $ranked->pluck('player_id'))
             ->where('mode', $mode)
+            ->currentSeason()
             ->orderBy('created_at')
             ->get();
 
