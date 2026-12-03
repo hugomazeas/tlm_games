@@ -56,6 +56,7 @@
                                 class="group relative flex items-center gap-2.5 min-w-0 rounded-xl border px-3 py-3 text-left cursor-pointer transition"
                                 :class="slotClass(side)">
                             <span class="grid place-items-center shrink-0 w-9 h-9 rounded-full overflow-hidden text-sm font-bold"
+                                  :data-podium="sides[side] ? playerPodium(name(sides[side])) : null"
                                   :class="side === 'left' ? 'bg-[#ff5a4a]/20 text-[#ff8a7d]' : 'bg-[#3ec8ff]/20 text-[#7fdcff]'">
                                 <template x-if="sides[side] && player(sides[side]).avatar_url">
                                     <img :src="player(sides[side]).avatar_url" alt="" class="w-full h-full object-cover">

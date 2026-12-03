@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Games\PingPong\Models\PingPongMatch;
 use App\Games\PingPong\Models\PingPongRating;
 use App\Games\PingPong\Models\PingPongSeason;
+use App\Games\PingPong\Models\PingPongTournament;
 use App\Games\PingPong\Services\EloService;
 use App\Models\Player;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -185,5 +186,38 @@ class PingPongSeasonsTest extends TestCase
             ->firstWhere('player_id', $this->ada->id);
         $this->assertSame(1, $ada['champion_beats']);
         $this->assertSame(0, $ada['title_defenses']);
+    }
+
+    public function test_last_seasons_1v1_podium_wears_a_medal_on_the_ping_pong_pages(): void
+    {
+        $dan = Player::create(['name' => 'Dan']);
+        $eve = Player::create(['name' => 'Eve']);
+        $fay = Player::create(['name' => 'Fay']);
+        $standing = fn (Player $player, int $rank) => ['player_id' => $player->id, 'rank' => $rank, 'elo_rating' => 1400 - $rank];
+
+        // No season has ended yet: nobody wears one.
+        $this->get('/games/ping-pong/log')->assertOk()->assertSee('window.seasonPodium = {};', false);
+
+        // Two seasons ago Fay won; last season Cy and Dan tied third, Eve was fifth,
+        // and Fay only won at 2v2. The current season is the open one.
+        PingPongSeason::current()->update(['started_at' => now()->subMonths(3), 'ended_at' => now()->subMonths(2),
+            'standings' => ['1v1' => [$standing($fay, 1)]]]);
+        PingPongSeason::create(['name' => 'Season 2', 'started_at' => now()->subMonths(2), 'ended_at' => now()->subDay(),
+            'standings' => [
+                '1v1' => [$standing($this->ada, 1), $standing($this->bo, 2), $standing($this->cy, 3), $standing($dan, 3), $standing($eve, 5)],
+                '2v2' => [$standing($fay, 1)],
+            ]]);
+        PingPongSeason::create(['name' => 'Season 3', 'started_at' => now()->subDay()]);
+
+        // Alpine and plain-DOM avatars read the map; Blade ones get the attribute.
+        $this->get('/games/ping-pong/log')->assertOk()
+            ->assertSee('window.seasonPodium = {"Ada":1,"Bo":2,"Cy":3,"Dan":3};', false);
+        $tournament = PingPongTournament::create(['name' => 'Cup', 'status' => 'completed', 'winner_id' => $this->ada->id]);
+        $this->get("/games/ping-pong/tournaments/{$tournament->id}")->assertOk()->assertSee(' data-podium="1"', false);
+
+        // Only on the ping pong pages.
+        $this->get('/players')->assertOk()
+            ->assertSee('window.seasonPodium = {};', false)
+            ->assertDontSee(' data-podium="', false);
     }
 }

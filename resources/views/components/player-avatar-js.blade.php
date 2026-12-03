@@ -21,6 +21,7 @@
 
 <span {{ $attributes->class(['player-avatar inline-flex shrink-0 items-center justify-center rounded-full overflow-hidden font-bold text-white/90 select-none ring-1 ring-white/15', $sizeClasses]) }}
       :style="({{ $url }}) ? '' : 'background: hsl(' + playerAvatarHue({{ $name }}) + ' 45% 32%)'"
+      :data-podium="playerPodium({{ $name }})"
       aria-hidden="true">
     <template x-if="{{ $url }}">
         <img :src="{{ $url }}" alt="" class="w-full h-full object-cover" loading="lazy" decoding="async">

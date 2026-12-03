@@ -8,6 +8,8 @@
 @php
     $name ??= $player?->name;
     $url ??= $player?->avatarUrl();
+    // Last season's 1v1 podium, on the ping pong pages only (styled in player-avatar-script).
+    $podium = request()->is('games/ping-pong*') ? (\App\Games\PingPong\Models\PingPongSeason::podium()[$name] ?? null) : null;
 
     // Same hash as playerAvatarHue() in player-avatar-script, so a player's
     // initials circle is the same colour whether Blade or Alpine drew it.
@@ -27,6 +29,7 @@
 
 <span {{ $attributes->class(['player-avatar inline-flex shrink-0 items-center justify-center rounded-full overflow-hidden font-bold text-white/90 select-none ring-1 ring-white/15', $sizeClasses]) }}
       @unless($url) style="background: hsl({{ $hue }} 45% 32%)" @endunless
+      @if($podium) data-podium="{{ $podium }}" @endif
       aria-hidden="true">
     @if($url)
         <img src="{{ $url }}" alt="" class="w-full h-full object-cover" loading="lazy" decoding="async">

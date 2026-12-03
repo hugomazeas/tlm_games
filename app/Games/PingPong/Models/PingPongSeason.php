@@ -2,6 +2,7 @@
 
 namespace App\Games\PingPong\Models;
 
+use App\Models\Player;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -39,6 +40,29 @@ class PingPongSeason extends Model
     public static function lastResetAt(): ?Carbon
     {
         return static::whereNotNull('ended_at')->latest('ended_at')->value('ended_at');
+    }
+
+    /**
+     * Who finished 1st, 2nd or 3rd in 1v1 last season, by name (names are unique): their
+     * avatars wear a medal border across the ping pong pages. Ties share a rank, so there
+     * can be more than three. Read once per request, since every avatar asks.
+     *
+     * @return array<string, int>
+     */
+    public static function podium(): array
+    {
+        $attributes = request()->attributes;
+
+        if (! $attributes->has('ping_pong_podium')) {
+            $season = static::whereNotNull('ended_at')->latest('ended_at')->first();
+            $ranks = collect($season?->standings['1v1'] ?? [])->where('rank', '<=', 3)->pluck('rank', 'player_id');
+
+            $attributes->set('ping_pong_podium', Player::whereIn('id', $ranks->keys())->pluck('name', 'id')
+                ->mapWithKeys(fn (string $name, int $id) => [$name => $ranks[$id]])
+                ->all());
+        }
+
+        return $attributes->get('ping_pong_podium');
     }
 
     /**
