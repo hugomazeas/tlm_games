@@ -160,6 +160,7 @@
     .pps .season-standing span { display: block; font-size: 0.8rem; font-weight: 400; color: rgba(255,255,255,0.5); }
     .pps .season-standing { text-align: right; }
     .pps .season-standing strong { font-size: 1.2rem; color: #fbbf24; }
+    .pps .season-standing strong.unranked { font-size: 0.95rem; color: rgba(255,255,255,0.5); }
 
     .pps .h2h-grid {
         display: grid;
@@ -827,7 +828,11 @@
                             <span>{{ $row['season']->started_at->format('M Y') }} – {{ $row['season']->ended_at->format('M Y') }}</span>
                         </div>
                         <div class="season-standing">
-                            <strong>#{{ $row['standing']['rank'] }}</strong>
+                            @if ($row['rank'])
+                                <strong>#{{ $row['rank'] }}</strong>
+                            @else
+                                <strong class="unranked" title="Fewer than {{ \App\Games\PingPong\Models\PingPongSeason::MIN_GAMES }} games that season">Unranked</strong>
+                            @endif
                             <span>{{ $row['standing']['elo_rating'] }} ELO</span>
                         </div>
                     </a>

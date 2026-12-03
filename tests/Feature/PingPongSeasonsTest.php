@@ -153,7 +153,8 @@ class PingPongSeasonsTest extends TestCase
         $this->get("/games/ping-pong/players/{$this->ada->id}")
             ->assertOk()
             ->assertSee('Season 3 ELO')
-            ->assertSeeInOrder(['Past Seasons', 'Season 2', '#2', '1184 ELO', 'Season 1', '#1', "{$adaSeason1} ELO"]);
+            // One game in Season 2 (two are needed to be ranked), two in Season 1.
+            ->assertSeeInOrder(['Past Seasons', 'Season 2', 'Unranked', '1184 ELO', 'Season 1', '#1', "{$adaSeason1} ELO"]);
     }
 
     public function test_on_the_day_a_season_starts_the_rank_arrows_count_from_its_start(): void
@@ -188,28 +189,35 @@ class PingPongSeasonsTest extends TestCase
         $this->assertSame(0, $ada['title_defenses']);
     }
 
-    public function test_last_seasons_1v1_podium_wears_a_medal_on_the_ping_pong_pages(): void
+    public function test_last_seasons_podium_wears_a_medal_on_the_ping_pong_pages(): void
     {
-        $dan = Player::create(['name' => 'Dan']);
-        $eve = Player::create(['name' => 'Eve']);
-        $fay = Player::create(['name' => 'Fay']);
+        [$dan, $eve, $fay, $gil] = collect(['Dan', 'Eve', 'Fay', 'Gil'])->map(fn (string $name) => Player::create(['name' => $name]))->all();
         $standing = fn (Player $player, int $rank) => ['player_id' => $player->id, 'rank' => $rank, 'elo_rating' => 1400 - $rank];
 
         // No season has ended yet: nobody wears one.
         $this->get('/games/ping-pong/log')->assertOk()->assertSee('window.seasonPodium = {};', false);
 
-        // Two seasons ago Fay won; last season Cy and Dan tied third, Eve was fifth,
-        // and Fay only won at 2v2. The current season is the open one.
-        PingPongSeason::current()->update(['started_at' => now()->subMonths(3), 'ended_at' => now()->subMonths(2),
-            'standings' => ['1v1' => [$standing($fay, 1)]]]);
-        PingPongSeason::create(['name' => 'Season 2', 'started_at' => now()->subMonths(2), 'ended_at' => now()->subDay(),
+        // October: Fay plays twice. November: everyone plays twice or more, but Gil only once.
+        $this->travelTo(Carbon::parse('2026-10-10 12:00'));
+        $this->play($fay, $eve);
+        $this->play($fay, $eve);
+        $this->travelTo(Carbon::parse('2026-11-10 12:00'));
+        foreach ([[$this->ada, $this->bo], [$this->cy, $dan], [$this->ada, $eve], [$this->bo, $this->cy], [$dan, $eve], [$gil, $this->ada]] as [$winner, $loser]) {
+            $this->play($winner, $loser);
+        }
+
+        // October's season Fay won; November's Gil topped on ELO in his one game, Cy and Dan tied
+        // behind Bo, and Fay only played doubles. December is being played.
+        PingPongSeason::current()->update(['started_at' => '2026-10-01', 'ended_at' => '2026-11-01',
+            'standings' => ['1v1' => [$standing($fay, 1), $standing($eve, 2)]]]);
+        PingPongSeason::create(['name' => 'Season 2', 'started_at' => '2026-11-01', 'ended_at' => '2026-11-30',
             'standings' => [
-                '1v1' => [$standing($this->ada, 1), $standing($this->bo, 2), $standing($this->cy, 3), $standing($dan, 3), $standing($eve, 5)],
+                '1v1' => [$standing($gil, 1), $standing($this->ada, 2), $standing($this->bo, 3), $standing($this->cy, 4), $standing($dan, 4), $standing($eve, 6)],
                 '2v2' => [$standing($fay, 1)],
             ]]);
-        PingPongSeason::create(['name' => 'Season 3', 'started_at' => now()->subDay()]);
+        PingPongSeason::create(['name' => 'Season 3', 'started_at' => '2026-11-30']);
 
-        // Alpine and plain-DOM avatars read the map; Blade ones get the attribute.
+        // Gil isn't ranked (one game), so Ada won; the podium follows that ranking.
         $this->get('/games/ping-pong/log')->assertOk()
             ->assertSee('window.seasonPodium = {"Ada":1,"Bo":2,"Cy":3,"Dan":3};', false);
         $tournament = PingPongTournament::create(['name' => 'Cup', 'status' => 'completed', 'winner_id' => $this->ada->id]);
@@ -221,29 +229,49 @@ class PingPongSeasonsTest extends TestCase
             ->assertDontSee(' data-podium="', false);
     }
 
-    public function test_a_past_season_on_the_profile_opens_that_seasons_final_leaderboard(): void
+    public function test_a_past_season_on_the_profile_opens_that_seasons_top_ten(): void
     {
         $dan = Player::create(['name' => 'Dan']);
         $this->play($this->ada, $this->bo);
-        $this->play($this->ada, $this->cy, $this->bo, $dan);
+        $this->play($this->ada, $this->cy);
+        $this->play($this->bo, $this->cy);
+        // Dan's one game, a win over the leader, puts him top on ELO: still unranked.
+        $this->play($dan, $this->ada);
+        $this->play($this->ada, $this->bo, $this->cy, $dan);
         $this->newSeason();
         $ended = PingPongSeason::where('name', 'Season 1')->sole();
+        $this->assertSame(1, $ended->standingOf($dan->id, '1v1')['rank']);
         $archive = "/games/ping-pong/seasons/{$ended->id}";
 
         $this->get("/games/ping-pong/players/{$this->bo->id}")->assertOk()
-            ->assertSee("href=\"{$archive}?player={$this->bo->id}\"", false);
+            ->assertSee("href=\"{$archive}?player={$this->bo->id}\"", false)
+            ->assertSee('#2');
+        $this->get("/games/ping-pong/players/{$dan->id}")->assertOk()->assertSee('Unranked');
 
-        // Both modes, in rank order, with their final ELO; Back goes to the profile we came from.
+        // Singles only, ranked among players with two games or more; Back goes to the profile we came from.
         $this->get("{$archive}?player={$this->bo->id}")->assertOk()
-            ->assertSeeInOrder(['Season 1', 'Singles', 'Ada', '1216', 'Bo', '1184', 'Doubles', 'Ada', 'Bo', 'Cy', 'Dan'])
+            ->assertSeeInOrder(['Season 1', '🥇', 'Ada', '3 games', '🥈', 'Bo', '🥉', 'Cy'])
+            ->assertDontSee('Dan')
+            ->assertDontSee('Doubles')
             ->assertSee("/games/ping-pong/players/{$this->bo->id}", false);
 
         // The season being played has no final standings yet.
         $this->get('/games/ping-pong/seasons/'.PingPongSeason::current()->id)->assertNotFound();
         $this->get('/games/ping-pong/seasons/999')->assertNotFound();
+    }
 
-        // A player deleted since drops out; the others keep their saved rank.
-        $dan->delete();
-        $this->get($archive)->assertOk()->assertDontSee('Dan');
+    public function test_the_archive_lists_ten_players_at_most(): void
+    {
+        $players = collect(range(1, 11))->map(fn (int $i) => Player::create(['name' => "Player {$i}"]));
+        // A ring: everyone plays their two neighbours, so all eleven have two games.
+        foreach ($players as $i => $player) {
+            $this->play($player, $players[($i + 1) % 11]);
+        }
+        $this->newSeason();
+        $ended = PingPongSeason::where('name', 'Season 1')->sole();
+
+        $this->assertCount(11, $ended->ranking());
+        $page = $this->get("/games/ping-pong/seasons/{$ended->id}")->assertOk()->getContent();
+        $this->assertSame(10, substr_count($page, ' games</span>'));
     }
 }

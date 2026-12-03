@@ -49,7 +49,7 @@ DELETE /players/{player}            Delete player
 GET  /leaderboards                  All game types
 GET  /leaderboards/{gameType:slug}  Per-game leaderboard (dynamic columns)
 GET  /notifications                 Web push opt-in (pick your player, enable)
-GET  /games/ping-pong/seasons/{id}   An ended season's final leaderboard, both modes (?player= highlights them, Back goes to their profile)
+GET  /games/ping-pong/seasons/{id}   An ended season's final singles top ten, 2+ games (?player= highlights them, Back goes to their profile)
 GET  /games/ping-pong/lights         Ping pong lights: each office's Home Assistant light (settings, Test, preview)
 PUT  /games/ping-pong/lights/{office}   Save an office's light settings (the token is write-only)
 POST /games/ping-pong/lights/{office}/test-connection|test  Check Home Assistant / play an animation with the form's values
@@ -159,10 +159,14 @@ public function boot(): void
   probability). Code that walks changes by match or by day must skip `season_reset` or start at
   `PingPongSeason::lastResetAt()`: the ELO graphs (profile, stats page, home league chart) use
   `PingPongRatingChange::currentSeason()`, the champion columns and rank arrows start at the reset.
+- **A season's ranking** (`PingPongSeason::ranking()`): its saved 1v1 ELOs, only players with
+  `MIN_GAMES` (2) ranked 1v1 games in it (counted from the change log since the previous reset),
+  ranked again among themselves. The archive, the podium borders and profiles all use it.
 - Profiles: stats stay all-time, ELO is this season's (`ping_pong_ratings`); "Past Seasons" lists the
-  player's final 1v1 rank and ELO in each, and each row opens that season's final leaderboard
-  (`/games/ping-pong/seasons/{id}?player=`: both modes from `standings`, the player highlighted). Win streaks (and their bonuses) carry across seasons.
-- Last season's 1v1 podium (`PingPongSeason::podium()`, rank ≤ 3, by name) wears a gold (glowing) / silver /
+  player's rank in each ended season's ranking ("Unranked" under 2 games) and final ELO; each row opens
+  the archive (`/games/ping-pong/seasons/{id}?player=`: the ranking's top ten, singles only, the player
+  highlighted). Win streaks (and their bonuses) carry across seasons.
+- Last season's podium (`PingPongSeason::podium()`, its ranking's rank ≤ 3, by name) wears a gold (glowing) / silver /
   bronze border on every avatar under `/games/ping-pong*`: `data-podium`, set by the avatar components and
   `playerAvatarElement`, styled in `player-avatar-script`. A hand-drawn avatar needs `:data-podium="playerPodium(name)"`.
 - A logged result can't be undone, or backdated, across a reset. Tests: `tests/Feature/PingPongSeasonsTest.php`.

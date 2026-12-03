@@ -49,6 +49,8 @@ class PingPongController extends Controller
             ->map(fn (PingPongSeason $season) => [
                 'season' => $season,
                 'standing' => $season->standingOf($player->id, '1v1'),
+                // Null: too few games that season to be ranked.
+                'rank' => $season->ranking()->firstWhere('player_id', $player->id)['rank'] ?? null,
             ])
             ->filter(fn (array $row) => $row['standing']);
 
@@ -60,16 +62,19 @@ class PingPongController extends Controller
     }
 
     /**
-     * An ended season's final leaderboard, as saved when it ended. `?player=` (from a
-     * profile's Past Seasons) highlights that player and sends Back to their profile.
+     * An ended season's final 1v1 leaderboard: the top ten of its ranking(). `?player=` (from
+     * a profile's Past Seasons) highlights that player and sends Back to their profile.
      */
     public function season(Request $request, int $id)
     {
         $season = PingPongSeason::whereNotNull('ended_at')->findOrFail($id);
 
+        $ranking = $season->ranking()->where('rank', '<=', 10);
+
         return view('games.ping-pong.season', [
             'season' => $season,
-            'players' => Player::whereIn('id', collect($season->standings)->flatten(1)->pluck('player_id'))->get()->keyBy('id'),
+            'ranking' => $ranking,
+            'players' => Player::whereIn('id', $ranking->pluck('player_id'))->get()->keyBy('id'),
             'highlightId' => $request->integer('player') ?: null,
         ]);
     }
