@@ -69,7 +69,7 @@ class PingPongController extends Controller
     {
         $season = PingPongSeason::whereNotNull('ended_at')->findOrFail($id);
 
-        $ranking = $season->ranking()->where('rank', '<=', 10);
+        $ranking = $season->ranking()->take(10);
 
         return view('games.ping-pong.season', [
             'season' => $season,
