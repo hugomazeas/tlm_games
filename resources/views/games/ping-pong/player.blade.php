@@ -150,7 +150,11 @@
         background: rgba(255,255,255,0.03);
         border: 1px solid rgba(255,255,255,0.05);
         border-radius: 8px;
+        color: inherit;
+        text-decoration: none;
+        transition: background 0.15s, border-color 0.15s;
     }
+    .pps .season-row:hover { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.15); }
     .pps .season-name { font-weight: 700; }
     .pps .season-name span,
     .pps .season-standing span { display: block; font-size: 0.8rem; font-weight: 400; color: rgba(255,255,255,0.5); }
@@ -817,7 +821,7 @@
             <h2>Past Seasons</h2>
             <div class="season-list">
                 @foreach ($pastSeasons as $row)
-                    <div class="season-row">
+                    <a class="season-row" href="/games/ping-pong/seasons/{{ $row['season']->id }}?player={{ $player->id }}">
                         <div class="season-name">
                             {{ $row['season']->name }}
                             <span>{{ $row['season']->started_at->format('M Y') }} – {{ $row['season']->ended_at->format('M Y') }}</span>
@@ -826,7 +830,7 @@
                             <strong>#{{ $row['standing']['rank'] }}</strong>
                             <span>{{ $row['standing']['elo_rating'] }} ELO</span>
                         </div>
-                    </div>
+                    </a>
                 @endforeach
             </div>
         </div>

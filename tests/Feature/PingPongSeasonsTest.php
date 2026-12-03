@@ -220,4 +220,30 @@ class PingPongSeasonsTest extends TestCase
             ->assertSee('window.seasonPodium = {};', false)
             ->assertDontSee(' data-podium="', false);
     }
+
+    public function test_a_past_season_on_the_profile_opens_that_seasons_final_leaderboard(): void
+    {
+        $dan = Player::create(['name' => 'Dan']);
+        $this->play($this->ada, $this->bo);
+        $this->play($this->ada, $this->cy, $this->bo, $dan);
+        $this->newSeason();
+        $ended = PingPongSeason::where('name', 'Season 1')->sole();
+        $archive = "/games/ping-pong/seasons/{$ended->id}";
+
+        $this->get("/games/ping-pong/players/{$this->bo->id}")->assertOk()
+            ->assertSee("href=\"{$archive}?player={$this->bo->id}\"", false);
+
+        // Both modes, in rank order, with their final ELO; Back goes to the profile we came from.
+        $this->get("{$archive}?player={$this->bo->id}")->assertOk()
+            ->assertSeeInOrder(['Season 1', 'Singles', 'Ada', '1216', 'Bo', '1184', 'Doubles', 'Ada', 'Bo', 'Cy', 'Dan'])
+            ->assertSee("/games/ping-pong/players/{$this->bo->id}", false);
+
+        // The season being played has no final standings yet.
+        $this->get('/games/ping-pong/seasons/'.PingPongSeason::current()->id)->assertNotFound();
+        $this->get('/games/ping-pong/seasons/999')->assertNotFound();
+
+        // A player deleted since drops out; the others keep their saved rank.
+        $dan->delete();
+        $this->get($archive)->assertOk()->assertDontSee('Dan');
+    }
 }

@@ -49,6 +49,7 @@ DELETE /players/{player}            Delete player
 GET  /leaderboards                  All game types
 GET  /leaderboards/{gameType:slug}  Per-game leaderboard (dynamic columns)
 GET  /notifications                 Web push opt-in (pick your player, enable)
+GET  /games/ping-pong/seasons/{id}   An ended season's final leaderboard, both modes (?player= highlights them, Back goes to their profile)
 GET  /games/ping-pong/lights         Ping pong lights: each office's Home Assistant light (settings, Test, preview)
 PUT  /games/ping-pong/lights/{office}   Save an office's light settings (the token is write-only)
 POST /games/ping-pong/lights/{office}/test-connection|test  Check Home Assistant / play an animation with the form's values
@@ -159,7 +160,11 @@ public function boot(): void
   `PingPongSeason::lastResetAt()`: the ELO graphs (profile, stats page, home league chart) use
   `PingPongRatingChange::currentSeason()`, the champion columns and rank arrows start at the reset.
 - Profiles: stats stay all-time, ELO is this season's (`ping_pong_ratings`); "Past Seasons" lists the
-  player's final 1v1 rank and ELO in each (2v2 standings are saved, not shown). Win streaks (and their bonuses) carry across seasons.
+  player's final 1v1 rank and ELO in each, and each row opens that season's final leaderboard
+  (`/games/ping-pong/seasons/{id}?player=`: both modes from `standings`, the player highlighted). Win streaks (and their bonuses) carry across seasons.
+- Last season's 1v1 podium (`PingPongSeason::podium()`, rank ≤ 3, by name) wears a gold (glowing) / silver /
+  bronze border on every avatar under `/games/ping-pong*`: `data-podium`, set by the avatar components and
+  `playerAvatarElement`, styled in `player-avatar-script`. A hand-drawn avatar needs `:data-podium="playerPodium(name)"`.
 - A logged result can't be undone, or backdated, across a reset. Tests: `tests/Feature/PingPongSeasonsTest.php`.
 
 ### Ping pong lights (Home Assistant)

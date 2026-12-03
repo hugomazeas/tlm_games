@@ -14,6 +14,7 @@ Route::get('/games/ping-pong', [PingPongController::class, 'play']);
 Route::get('/games/ping-pong/stats', [PingPongController::class, 'stats']);
 Route::get('/games/ping-pong/awards/{key}', [PingPongController::class, 'awardDetail']);
 Route::get('/games/ping-pong/players/{id}', [PingPongController::class, 'playerStats']);
+Route::get('/games/ping-pong/seasons/{id}', [PingPongController::class, 'season']);
 Route::get('/games/ping-pong/matchup/{playerA}/{playerB}', [PingPongController::class, 'matchup']);
 Route::get('/games/ping-pong/lobby/{code}', [PingPongController::class, 'lobbyJoin']);
 

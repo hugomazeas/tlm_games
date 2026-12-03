@@ -59,6 +59,21 @@ class PingPongController extends Controller
         ]);
     }
 
+    /**
+     * An ended season's final leaderboard, as saved when it ended. `?player=` (from a
+     * profile's Past Seasons) highlights that player and sends Back to their profile.
+     */
+    public function season(Request $request, int $id)
+    {
+        $season = PingPongSeason::whereNotNull('ended_at')->findOrFail($id);
+
+        return view('games.ping-pong.season', [
+            'season' => $season,
+            'players' => Player::whereIn('id', collect($season->standings)->flatten(1)->pluck('player_id'))->get()->keyBy('id'),
+            'highlightId' => $request->integer('player') ?: null,
+        ]);
+    }
+
     public function matchup(int $playerA, int $playerB)
     {
         abort_if($playerA === $playerB, 404);
