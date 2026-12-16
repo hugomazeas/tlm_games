@@ -1,151 +1,130 @@
 {{--
-    Editorial-style leaderboard rows.
-    Variables:
-      $entriesExpr — Alpine expression yielding an array of entries
-                     (e.g. 'leaderboard' or 'block.entries').
+    The home's standings for the open tab (`board` in pingPong()): the leader as a hero,
+    then everyone else. "This season" lines share one ELO scale (the dashed line is 1200).
 --}}
-@php
-    $entriesExpr = $entriesExpr ?? 'leaderboard';
-@endphp
+<div class="ph-standings" :class="mode === '2v2' && 'dbl'">
 
-<div class="flex flex-col gap-px md:min-w-[760px]">
-    {{-- Header (md+) --}}
-    <div class="hidden md:grid items-center gap-2.5 px-3 pt-1 pb-2 mb-1 pph-mono text-[10px] tracking-[0.24em] uppercase text-[#f5ecd6]/45 border-b border-[#f5ecd6]/15 sticky top-0 bg-[#0a0f24] z-10"
-         :class="mode === '2v2'
-            ? 'grid-cols-[46px_1fr_76px_72px_80px_120px_60px]'
-            : 'grid-cols-[46px_1fr_72px_66px_76px_88px_64px_104px_56px_auto]'">
-        <span>Rank</span>
-        <span>Player</span>
-        <span>ELO</span>
-        <span class="text-center">W·L</span>
-        <span class="text-center" title="Lifetime win rate / last 30 days">Win %</span>
-        <template x-if="mode !== '2v2'">
-            <span class="text-center" title="Times beaten the reigning #1 · title defenses as #1">Champion</span>
-        </template>
-        <template x-if="mode !== '2v2'">
-            <span class="text-center" title="Weekdays ended as #1 since ranking began">Days #1</span>
-        </template>
-        <span class="text-center">Last 10</span>
-        <span class="text-center">Streak</span>
-        <template x-if="mode !== '2v2'">
-            <span class="text-center" title="Workdays with a match — last 7 days / 30 days">Presence</span>
+    {{-- No. 1 --}}
+    <a class="ph-hero" :href="'/games/ping-pong/players/' + board[0].player_id">
+        <div class="ph-hero-who">
+            <span class="ph-hero-rank">No. 1</span>
+            <span class="ph-hero-name-row">
+                <x-player-avatar-js name="board[0].player_name" url="board[0].avatar_url" size="lg" />
+                <span class="ph-hero-name" x-text="board[0].player_name"></span>
+            </span>
+        </div>
+        <div class="ph-hero-elo">
+            <b x-text="board[0].elo_rating"></b>
+            <span>ELO</span>
+            <em x-show="board.length > 1" x-text="'+' + (board[0].elo_rating - (board[1]?.elo_rating ?? 0)) + ' over ' + (board[1]?.player_name ?? '')"></em>
+        </div>
+        <div class="ph-hero-strip">
+            <span class="ph-hero-note" x-show="leaderNote()" x-text="leaderNote()"></span>
+            <span class="ph-hero-trend">
+                <span x-html="spark(board[0].player_id, 150, 34)"></span>
+                <small x-text="seasonChange(board[0].player_id)"></small>
+            </span>
+            <span class="ph-hero-form">
+                <span class="ph-cells">
+                    <template x-for="(r, j) in (board[0].last_10 || [])" :key="j"><i :class="r === 'W' ? 'w' : 'l'"></i></template>
+                </span>
+                <small x-text="formText(board[0])"></small>
+            </span>
+        </div>
+    </a>
+
+    {{-- No. 2 and No. 3 --}}
+    <div class="ph-podium" x-show="board.length > 1">
+        <template x-for="(entry, k) in board.slice(1, 3)" :key="entry.player_id">
+            <a class="ph-pod" :class="'p' + (k + 2)" :href="'/games/ping-pong/players/' + entry.player_id">
+                <span class="ph-pod-rank" x-text="'No. ' + (k + 2)"></span>
+                <span class="ph-pod-who">
+                    <x-player-avatar-js name="entry.player_name" url="entry.avatar_url" size="md" />
+                    <span class="ph-pod-name" x-text="entry.player_name"></span>
+                    <template x-if="entry.rank_delta">
+                        <span class="ph-delta" :class="entry.rank_delta > 0 ? 'up' : 'down'"
+                              :title="(entry.rank_delta > 0 ? 'Up ' : 'Down ') + Math.abs(entry.rank_delta) + ' since the start of the day'"
+                              x-text="(entry.rank_delta > 0 ? '▲' : '▼') + Math.abs(entry.rank_delta)"></span>
+                    </template>
+                </span>
+                <span class="ph-pod-elo">
+                    <b x-text="entry.elo_rating"></b>
+                    <small x-text="'−' + (board[k].elo_rating - entry.elo_rating) + ' to ' + board[k].player_name"></small>
+                </span>
+                <span class="ph-pod-strip">
+                    <span x-html="spark(entry.player_id, 110, 28)"></span>
+                    <span class="ph-cells">
+                        <template x-for="(r, j) in (entry.last_10 || [])" :key="j"><i :class="r === 'W' ? 'w' : 'l'"></i></template>
+                    </span>
+                    <span class="ph-streak" :class="entry.win_streak > 0 ? 'w' : 'l'"
+                          x-show="entry.win_streak > 0 || entry.losing_streak > 0"
+                          x-text="entry.win_streak > 0 ? 'W' + entry.win_streak : 'L' + entry.losing_streak"></span>
+                    <small x-show="entry.win_rate_30d !== null" x-text="entry.win_rate_30d + '% in 30 d'"></small>
+                </span>
+            </a>
         </template>
     </div>
 
-    <template x-for="(entry, i) in {{ $entriesExpr }}" :key="entry.player_id">
-        <a :href="'/games/ping-pong/players/' + entry.player_id"
-           class="relative grid grid-cols-[40px_1fr_auto_auto] items-center gap-x-2.5 gap-y-1 px-3 py-2.5 md:py-2 rounded-[10px] no-underline text-[#f5ecd6]/80 hover:bg-[#f5ecd6]/[0.05] transition
-                  before:content-[''] before:absolute before:left-0.5 before:top-2.5 before:bottom-2.5 before:w-[3px] before:rounded-sm before:bg-transparent hover:before:bg-[#f5ecd6]"
-           :class="{
-               'md:grid-cols-[46px_1fr_72px_66px_76px_88px_64px_104px_56px_auto]': mode !== '2v2',
-               'md:grid-cols-[46px_1fr_76px_72px_80px_120px_60px]': mode === '2v2',
-               'pph-rank-1 before:!bg-[#ffd166]': i === 0,
-               'pph-rank-2 before:!bg-[#f5ecd6]/70': i === 1,
-               'pph-rank-3 before:!bg-[#c98a5a]': i === 2,
-           }">
+    {{-- Column names (wide screens) --}}
+    <div class="ph-row ph-head" x-show="board.length > 3">
+        <span></span>
+        <span></span>
+        <span>ELO</span>
+        <span title="ELO day by day this season, everyone on the same scale; the dashed line is 1200">This season</span>
+        <span>Last 10</span>
+        <span title="Win rate over the last 30 days (all-time below)">Won · 30 d</span>
+        <span x-show="mode !== '2v2'" title="Days ended at #1 this season (wins over the #1 · title defenses)">At #1</span>
+        <span x-show="mode !== '2v2'" title="Workdays with a match: last 7 days (last 30 below)">Present</span>
+    </div>
 
-            {{-- Rank --}}
-            <span class="pph-display text-[24px] md:text-[28px] leading-none tracking-wide"
-                  :class="i === 0 ? 'text-[#ffd166] pph-glow-amber'
-                                 : i === 1 ? 'text-[#f5ecd6]'
-                                 : i === 2 ? 'text-[#d99a6c]'
-                                 : 'text-[#f5ecd6]/45'"
-                  x-text="String(i + 1).padStart(2, '0')"></span>
+    <template x-for="(entry, n) in board.slice(3)" :key="entry.player_id">
+        <a class="ph-row" :href="'/games/ping-pong/players/' + entry.player_id">
+            <span class="ph-rank" x-text="String(n + 4).padStart(2, '0')"></span>
 
-            {{-- Name + position movement since start of day --}}
-            <span class="flex items-center gap-2 min-w-0">
-                <x-player-avatar-js name="entry.player_name" url="entry.avatar_url" size="sm" />
-                <span class="font-bold text-[15px] md:text-base text-[#f5ecd6] truncate" x-text="entry.player_name"></span>
+            {{-- Name + places moved since the start of the day --}}
+            <span class="ph-who">
+                <x-player-avatar-js name="entry.player_name" url="entry.avatar_url" size="md" />
+                <span class="ph-name" x-text="entry.player_name"></span>
                 <template x-if="entry.rank_delta">
-                    <span class="inline-flex items-center gap-0.5 pph-mono text-[13px] md:text-[14px] font-bold leading-none shrink-0"
-                          :class="entry.rank_delta > 0 ? 'text-[#9be7c4]' : 'text-[#ff5a4a]'"
-                          :title="(entry.rank_delta > 0 ? 'Up ' : 'Down ') + Math.abs(entry.rank_delta) + ' since start of day'">
-                        <span x-text="entry.rank_delta > 0 ? '▲' : '▼'"></span><span x-text="Math.abs(entry.rank_delta)"></span>
-                    </span>
+                    <span class="ph-delta" :class="entry.rank_delta > 0 ? 'up' : 'down'"
+                          :title="(entry.rank_delta > 0 ? 'Up ' : 'Down ') + Math.abs(entry.rank_delta) + ' since the start of the day'"
+                          x-text="(entry.rank_delta > 0 ? '▲' : '▼') + Math.abs(entry.rank_delta)"></span>
                 </template>
             </span>
 
-            {{-- ELO --}}
-            <span class="pph-mono font-bold text-[13px] md:text-[15px] tracking-tight px-2.5 py-1 rounded-md justify-self-end md:justify-self-start"
-                  :class="i === 0 ? 'bg-[#ffd166]/20 text-[#ffd166]' : 'bg-[#f5ecd6]/[0.08] text-[#f5ecd6]'"
-                  x-text="entry.elo_rating"></span>
+            <span class="ph-elo">
+                <b x-text="entry.elo_rating"></b>
+                <small :title="(board[n + 2].elo_rating - entry.elo_rating) + ' behind ' + board[n + 2].player_name"
+                       x-text="'−' + (board[n + 2].elo_rating - entry.elo_rating)"></small>
+            </span>
 
-            {{-- W·L --}}
-            <span class="hidden md:flex flex-col items-center leading-tight gap-px">
-                <span class="pph-mono text-[13px] font-bold whitespace-nowrap">
-                    <span class="text-[#9be7c4]" x-text="entry.wins"></span><span class="text-[#f5ecd6]/25 mx-1">·</span><span class="text-[#ff5a4a]" x-text="entry.losses"></span>
+            <span class="ph-trend" x-html="spark(entry.player_id, 120, 30)"></span>
+
+            <span class="ph-form">
+                <span class="ph-cells">
+                    <template x-for="(r, j) in (entry.last_10 || [])" :key="j"><i :class="r === 'W' ? 'w' : 'l'"></i></template>
                 </span>
+                <span class="ph-streak" :class="entry.win_streak > 0 ? 'w' : 'l'"
+                      x-show="entry.win_streak > 0 || entry.losing_streak > 0"
+                      :title="entry.win_streak > 0 ? 'Won the last ' + entry.win_streak : 'Lost the last ' + entry.losing_streak"
+                      x-text="entry.win_streak > 0 ? 'W' + entry.win_streak : 'L' + entry.losing_streak"></span>
             </span>
 
-            {{-- Win % (lifetime + rolling 30 days) --}}
-            <span class="hidden md:flex flex-col items-center leading-tight gap-px">
-                <span class="pph-mono text-[13px] font-bold text-[#f5ecd6]" x-text="entry.win_rate + '%'"></span>
-                <span class="pph-mono text-[10px] text-[#f5ecd6]/45 tracking-wide"
-                      x-text="(entry.win_rate_30d === null ? '—' : entry.win_rate_30d + '%') + ' · 30d'"></span>
+            <span class="ph-pct">
+                <b x-text="entry.win_rate_30d === null ? '—' : entry.win_rate_30d + '%'"></b>
+                <small x-text="entry.win_rate + '% · ' + entry.wins + '–' + entry.losses"></small>
             </span>
 
-            {{-- Champion: beats (wins over the #1) and title defenses, 1v1 only --}}
-            <template x-if="mode !== '2v2'">
-                <span class="hidden md:flex items-center justify-center gap-3 leading-none">
-                    <span class="flex flex-col items-center gap-0.5" title="Wins over the reigning #1">
-                        <span class="pph-mono text-[13px] font-bold"
-                              :class="entry.champion_beats > 0 ? 'text-[#ffd166]' : 'text-[#f5ecd6]/25'"
-                              x-text="entry.champion_beats"></span>
-                        <span class="pph-mono text-[9px] tracking-[0.14em] text-[#f5ecd6]/40">BEAT</span>
-                    </span>
-                    <span class="flex flex-col items-center gap-0.5" title="Title defenses while ranked #1">
-                        <span class="pph-mono text-[13px] font-bold"
-                              :class="entry.title_defenses > 0 ? 'text-[#9be7c4]' : 'text-[#f5ecd6]/25'"
-                              x-text="entry.title_defenses"></span>
-                        <span class="pph-mono text-[9px] tracking-[0.14em] text-[#f5ecd6]/40">DEF</span>
-                    </span>
-                </span>
-            </template>
-
-            {{-- Days #1: weekdays ended at the top of the ranking, 1v1 only --}}
-            <template x-if="mode !== '2v2'">
-                <span class="hidden md:block text-center pph-mono text-[13px] font-bold"
-                      :class="entry.days_on_top > 0 ? 'text-[#ffd166]' : 'text-[#f5ecd6]/25'"
-                      x-text="entry.days_on_top"></span>
-            </template>
-
-            {{-- Last 10 --}}
-            <span class="hidden md:block text-center">
-                <template x-if="entry.last_10 && entry.last_10.length > 0">
-                    <span>
-                        <span class="block pph-mono text-[12px] text-[#f5ecd6]/80 mb-1 font-medium" x-text="entry.last_10.filter(r => r === 'W').length + '-' + entry.last_10.filter(r => r === 'L').length"></span>
-                        <span class="inline-flex gap-[3px]">
-                            <template x-for="(r, j) in entry.last_10" :key="j">
-                                <span class="w-[7px] h-[7px] rounded-full" :class="r === 'W' ? 'bg-[#9be7c4]' : 'bg-[#ff5a4a]'"></span>
-                            </template>
-                        </span>
-                    </span>
-                </template>
-                <template x-if="!entry.last_10 || entry.last_10.length === 0">
-                    <span class="text-[#f5ecd6]/25">—</span>
-                </template>
+            <span class="ph-top1" x-show="mode !== '2v2'">
+                <b :class="entry.days_on_top > 0 && 'on'" x-text="entry.days_on_top > 0 ? entry.days_on_top + (entry.days_on_top === 1 ? ' day' : ' days') : '—'"></b>
+                <small x-show="entry.champion_beats || entry.title_defenses"
+                       x-text="entry.champion_beats + ' beat · ' + entry.title_defenses + ' def'"></small>
             </span>
 
-            {{-- Streak --}}
-            <span class="text-center">
-                <template x-if="entry.win_streak > 0">
-                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full pph-mono font-bold text-[11px] tracking-wide bg-[#9be7c4]/[0.16] text-[#9be7c4]"><span>W</span><span x-text="entry.win_streak"></span></span>
-                </template>
-                <template x-if="entry.win_streak === 0 && entry.losing_streak > 0">
-                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full pph-mono font-bold text-[11px] tracking-wide bg-[#ff5a4a]/[0.16] text-[#ff5a4a]"><span>L</span><span x-text="entry.losing_streak"></span></span>
-                </template>
-                <template x-if="entry.win_streak === 0 && !entry.losing_streak">
-                    <span class="text-[#f5ecd6]/25">—</span>
-                </template>
+            <span class="ph-pres" x-show="mode !== '2v2'">
+                <b x-text="entry.office_7d + '%'"></b>
+                <small x-text="entry.office_30d + '% · 30 d'"></small>
             </span>
-
-            {{-- Presence (1v1 only) --}}
-            <template x-if="mode !== '2v2'">
-                <span class="hidden md:flex flex-col items-center leading-tight gap-px">
-                    <span class="pph-mono text-[13px] font-bold text-[#f5ecd6]" x-text="entry.office_7d + '%'"></span>
-                    <span class="pph-mono text-[10px] text-[#f5ecd6]/45 tracking-wide" x-text="entry.office_30d + '% · 30d'"></span>
-                </span>
-            </template>
         </a>
     </template>
 </div>
