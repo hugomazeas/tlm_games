@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Games\PingPong\Events\MatchScoreUpdated;
+use App\Games\PingPong\Models\PingPongMatch;
+use App\Models\Player;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -100,13 +103,68 @@ class PingPongWatchPageTest extends TestCase
     {
         $html = $this->get('/games/ping-pong/watch')->assertOk()->getContent();
 
-        $this->assertMatchesRegularExpression('/<video[^>]*id="watchPlayer"[^>]*-scale-x-100/s', $html);
+        $this->assertMatchesRegularExpression('/<video[^>]*id="watchPlayer"[^>]*lv-mirror/s', $html);
 
-        $leftCorner = strpos($html, 'absolute bottom-3 left-3 md:bottom-6 md:left-6');
-        $rightCorner = strpos($html, 'absolute bottom-3 right-3 md:bottom-6 md:right-6');
-        $this->assertNotFalse($leftCorner);
-        $this->assertLessThan($rightCorner, strpos($html, 'match?.player_left?.name', $leftCorner));
-        $this->assertGreaterThan($rightCorner, strpos($html, 'match?.player_right?.name', $leftCorner));
+        $leftSide = strpos($html, 'data-side="left"');
+        $rightSide = strpos($html, 'data-side="right"');
+        $this->assertNotFalse($leftSide);
+        $this->assertLessThan($rightSide, strpos($html, "sideName('left')", $leftSide));
+        $this->assertGreaterThan($rightSide, strpos($html, "sideName('right')", $leftSide));
+    }
+
+    /**
+     * The wide angle has the stage with the corner camera inset; the main player stays the clock
+     * and the sound, and the live pages keep their layout apart from the match page's angle.
+     */
+    public function test_watch_page_shows_both_cameras_with_the_main_one_as_master(): void
+    {
+        $html = $this->get('/games/ping-pong/watch')->assertOk()->getContent();
+
+        $this->assertStringContainsString("let view = { layout: 'inset', big: 'wide', corner: 'br' };", $html);
+        $this->assertStringContainsString("localStorage.setItem('ping_pong_live_view'", $html);
+        $this->assertStringNotContainsString("localStorage.setItem('ping_pong_angle'", $html);
+        $this->assertMatchesRegularExpression('/<video[^>]*id="watchPlayer"[^>]*@timeupdate="applyDueScores\(\)"/s', $html);
+        $this->assertMatchesRegularExpression('/<video[^>]*id="watchPlayerWide"[^>]*@playing="onWidePlaying\(\)"/s', $html);
+        // The wide angle takes the stage only once it plays
+        $this->assertStringContainsString("this.wideUrl && this.widePlaying && this.liveView.big === 'wide'", $html);
+    }
+
+    /**
+     * The stream runs behind the table: a score change waits until the video reaches the moment
+     * it happened, by the event's server stamp against the stream's filmed time.
+     */
+    public function test_watch_page_holds_the_score_back_until_the_video_gets_there(): void
+    {
+        $html = $this->get('/games/ping-pong/watch')->assertOk()->getContent();
+
+        $this->assertStringContainsString('...pingPongScoreSync()', $html);
+        $this->assertStringContainsString('this.pushScore(e.match);', $html);
+        $this->assertStringContainsString('m.changed_at_ms ?? Date.now()', $html);
+        $this->assertStringContainsString('this.hlsInstance?.playingDate?.getTime?.()', $html);
+        $this->assertStringContainsString('this.resetScores(null);', $html);
+        $this->assertStringContainsString('data-scorebug', $html);
+    }
+
+    public function test_score_updates_carry_the_moment_they_changed(): void
+    {
+        $match = PingPongMatch::create([
+            'mode' => '1v1', 'player_left_id' => Player::create(['name' => 'Ada'])->id, 'player_right_id' => Player::create(['name' => 'Bo'])->id,
+            'player_left_score' => 3, 'player_right_score' => 2, 'started_at' => now(),
+        ]);
+        $before = (int) floor(microtime(true) * 1000);
+
+        $event = new MatchScoreUpdated($match);
+
+        $this->assertGreaterThanOrEqual($before, $event->match['changed_at_ms']);
+        $this->assertLessThanOrEqual((int) floor(microtime(true) * 1000), $event->match['changed_at_ms']);
+    }
+
+    public function test_watch_page_shows_the_latest_results_while_off_air(): void
+    {
+        $html = $this->get('/games/ping-pong/watch')->assertOk()->getContent();
+
+        $this->assertStringContainsString('Off air', $html);
+        $this->assertStringContainsString('`${this.API}/matches/recent`', $html);
     }
 
     public function test_playing_screen_has_the_chat_column_and_flash_overlay(): void

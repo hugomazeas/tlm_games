@@ -8,93 +8,49 @@
     <meta property="og:description" content="Watch the live ping pong match">
     <meta property="og:image" content="{{ url('/images/pingpong-live-thumb.png') }}">
     <meta property="og:type" content="video.other">
-    <link rel="stylesheet" href="{{ asset('css/ping-pong-play.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
     <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { background: #0a0a0a; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
-        @keyframes servePulse {
-            0%, 100% { opacity: 1; transform: scale(1); }
-            50% { opacity: 0.7; transform: scale(1.05); }
-        }
+        [x-cloak] { display: none !important; }
+        body { background: #03040e; color: #f5ecd6; overflow: hidden; font-family: 'Bricolage Grotesque', system-ui, sans-serif; }
+        .em-root { position: relative; width: 100vw; height: 100vh; }
+        .em-off { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 24px; }
+        .em-off h2 { font: 400 clamp(48px, 12vw, 140px) / 0.85 'Anton', sans-serif; text-transform: uppercase; color: rgba(245, 236, 214, 0.92); }
+        .em-off p { font: 700 clamp(10px, 1.4vw, 13px) 'JetBrains Mono', monospace; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(245, 236, 214, 0.5); }
+        .em-share { position: absolute; z-index: 8; top: 12px; right: 12px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid rgba(245, 236, 214, 0.15); border-radius: 8px; background: rgba(6, 8, 27, 0.8); color: #f5ecd6; cursor: pointer; font: 700 11px 'JetBrains Mono', monospace; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0; transition: opacity 0.2s; }
+        .em-root:hover .em-share { opacity: 1; }
+        @media (hover: none) { .em-share { opacity: 0.9; } }
     </style>
 </head>
 <body>
 
-<div x-data="embedLive()" x-init="init()" style="width:100vw;height:100vh;display:flex;align-items:center;justify-content:center;">
+<div x-data="embedLive()" x-init="init()" class="em-root">
 
     <!-- No live match -->
     <template x-if="!matchActive">
-        <div style="text-align:center;color:rgba(255,255,255,0.6);">
-            <div style="font-size:3rem;margin-bottom:16px;">&#127955;</div>
-            <h2 style="color:#fff;font-size:1.4rem;margin-bottom:8px;">No Live Match</h2>
-            <p style="font-size:0.9rem;">No match is being played right now.</p>
-            <p style="font-size:0.8rem;color:rgba(255,255,255,0.3);margin-top:12px;" x-text="liveConnected ? 'Live — the stream will appear here as soon as a match starts' : 'Reconnecting…'" data-live-status></p>
+        <div class="em-off">
+            <h2>Off air</h2>
+            <p x-text="liveConnected ? 'The next match comes on here by itself' : 'Reconnecting…'" data-live-status></p>
         </div>
     </template>
 
-    <!-- Match active -->
+    <!-- Match active: the cameras with the score bug (?layout=inset|split|single, ?angle=main|wide|both) -->
     <template x-if="matchActive">
-        <div style="position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;">
-            <!-- Video players: the main angle, the wide one, or both side by side (?angle=main|wide|both) -->
-            <div x-show="hasVideo && shownAngle() !== 'wide'" style="height:100%;position:absolute;top:0;left:0;transform:scaleX(-1);"
-                 :style="{ width: shownAngle() === 'both' ? '50%' : '100%' }">
-                <video id="embedPlayer" muted autoplay playsinline
-                       style="width:100%;height:100%;object-fit:contain;background:#000;"></video>
-            </div>
-            <div x-show="hasVideo && shownAngle() !== 'main'" style="height:100%;position:absolute;top:0;right:0;"
-                 :style="{ width: shownAngle() === 'both' ? '50%' : '100%' }">
-                <video id="embedPlayerWide" muted autoplay playsinline data-wide-player
-                       style="width:100%;height:100%;object-fit:contain;background:#000;"></video>
-            </div>
-
-            <!-- Overlay: LIVE badge -->
-            <div style="position:absolute;top:16px;left:16px;display:flex;align-items:center;gap:6px;background:rgba(0,0,0,0.7);padding:4px 12px;border-radius:6px;">
-                <span class="pp-rec-dot"></span>
-                <span style="color:white;font-size:0.9rem;font-weight:700;">LIVE</span>
-            </div>
-
-            <!-- Overlay: camera picker and share embed button -->
-            <div style="position:absolute;top:16px;right:16px;display:flex;align-items:center;gap:8px;">
-            <div x-show="hasVideo && wideUrl" data-angle-picker role="group" aria-label="Camera"
-                 style="display:inline-flex;background:rgba(0,0,0,0.6);border-radius:6px;overflow:hidden;opacity:0.7;transition:opacity 0.15s;"
-                 @mouseenter="$el.style.opacity=1" @mouseleave="$el.style.opacity=0.7">
-                <template x-for="option in [['main', 'Main'], ['wide', 'Wide'], ['both', 'Both']]" :key="option[0]">
-                    <button type="button" @click="setAngle(option[0])" :aria-pressed="angle === option[0]"
-                            style="padding:4px 10px;border:0;cursor:pointer;font-size:0.8rem;"
-                            :style="angle === option[0] ? { background: '#fbbf24', color: '#000' } : { background: 'transparent', color: '#fff' }"
-                            x-text="option[1]"></button>
-                </template>
-            </div>
-            <button type="button" @click="shareEmbed()"
-                    style="background:rgba(0,0,0,0.6);padding:4px 12px;border-radius:6px;color:white;border:0;cursor:pointer;font-size:0.8rem;display:inline-flex;align-items:center;gap:6px;opacity:0.7;transition:opacity 0.15s;"
-                    @mouseenter="$el.style.opacity=1" @mouseleave="$el.style.opacity=0.7">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
-                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
-                </svg>
-                <span x-text="shareLabel"></span>
-            </button>
-            </div>
-
-            <!-- Overlay: Corner scores (on top of video). The video is mirrored, so
-                 player_left appears on the left of the image, same as /watch. -->
-            <template x-if="hasVideo && match">
-                <div>
-                    <div style="position:absolute;bottom:24px;left:24px;display:flex;flex-direction:column;align-items:center;">
-                        <span style="color:#fb7185;font-size:2.5rem;font-weight:700;text-shadow:0 2px 8px rgba(0,0,0,0.8);" x-text="match?.player_left?.name || 'Left'"></span>
-                        <span x-show="isServingLeft()" style="background:#fbbf24;color:#000;font-size:4rem;font-weight:800;padding:8px 36px;border-radius:999px;animation:servePulse 1.5s ease-in-out infinite;text-transform:uppercase;letter-spacing:0.05em;text-shadow:none;">SERVING</span>
-                        <span style="color:white;font-size:10rem;font-weight:900;line-height:1;text-shadow:0 4px 16px rgba(0,0,0,0.8);" x-text="match?.player_left_score ?? 0"></span>
-                    </div>
-                    <div style="position:absolute;bottom:24px;right:24px;display:flex;flex-direction:column;align-items:center;">
-                        <span style="color:#22d3ee;font-size:2.5rem;font-weight:700;text-shadow:0 2px 8px rgba(0,0,0,0.8);" x-text="match?.player_right?.name || 'Right'"></span>
-                        <span x-show="isServingRight()" style="background:#fbbf24;color:#000;font-size:4rem;font-weight:800;padding:8px 36px;border-radius:999px;animation:servePulse 1.5s ease-in-out infinite;text-transform:uppercase;letter-spacing:0.05em;text-shadow:none;">SERVING</span>
-                        <span style="color:white;font-size:10rem;font-weight:900;line-height:1;text-shadow:0 4px 16px rgba(0,0,0,0.8);" x-text="match?.player_right_score ?? 0"></span>
-                    </div>
-                </div>
-            </template>
+        <div class="em-root">
+            @include('games.ping-pong.partials.live-stage', ['mainId' => 'embedPlayer', 'wideId' => 'embedPlayerWide', 'full' => false])
         </div>
     </template>
+
+    <button type="button" class="em-share" @click="shareEmbed()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+        </svg>
+        <span x-text="shareLabel"></span>
+    </button>
 
 </div>
 
@@ -109,6 +65,7 @@ const MATCH_END_FALLBACK_MS = ({{ (int) config('pingpong.recording_tail_seconds'
 function embedLive() {
     return {
         ...pingPongLiveAngles('embedPlayer', 'embedPlayerWide'),
+        ...pingPongScoreSync(),
 
         matchActive: false,
         hasVideo: false,
@@ -229,6 +186,14 @@ function embedLive() {
             this.attachWide(wideHlsUrl);
         },
 
+        goLive(match) {
+            this.match = match;
+            this.matchId = match.id;
+            this.matchActive = true;
+            this.resetScores(match);
+            this.subscribeToScores();
+        },
+
         async checkForLiveMatch() {
             if (this.checkingLiveMatch) return;
             this.checkingLiveMatch = true;
@@ -237,11 +202,8 @@ function embedLive() {
                 if (recRes.ok) {
                     const recData = await recRes.json();
                     if (recData.active && recData.hls_url) {
-                        this.match = recData.match;
-                        this.matchId = recData.match_id;
-                        this.matchActive = true;
+                        this.goLive({ ...recData.match, id: recData.match_id });
                         this.attachStream(recData.hls_url, recData.wide_hls_url);
-                        this.subscribeToScores();
                         return;
                     }
                 }
@@ -251,11 +213,8 @@ function embedLive() {
                 if (liveRes.ok) {
                     const matches = await liveRes.json();
                     if (matches.length > 0) {
-                        this.match = matches[0];
-                        this.matchId = matches[0].id;
-                        this.matchActive = true;
                         this.hasVideo = false;
-                        this.subscribeToScores();
+                        this.goLive(matches[0]);
                         return;
                     }
                 }
@@ -333,6 +292,7 @@ function embedLive() {
             this.hasVideo = false;
             this.destroyPlayer();
             this.detachWide();
+            this.resetScores(null);
             this.leaveMatchChannel();
 
             // A match may have started during the tail: jump straight to it.
@@ -404,18 +364,6 @@ function embedLive() {
             }
         },
 
-        isServingLeft() {
-            if (!this.match?.current_server) return false;
-            return this.match.current_server.id === this.match.player_left_id
-                || this.match.current_server.id === this.match.team_left_player2_id;
-        },
-
-        isServingRight() {
-            if (!this.match?.current_server) return false;
-            return this.match.current_server.id === this.match.player_right_id
-                || this.match.current_server.id === this.match.team_right_player2_id;
-        },
-
         leaveMatchChannel() {
             if (this.echo && this.matchChannel) {
                 this.echo.leave(this.matchChannel);
@@ -434,6 +382,7 @@ function embedLive() {
                 .listen('.match.score-updated', (e) => {
                     if (e.match) {
                         this.match = { ...this.match, ...e.match };
+                        this.pushScore(e.match);
                         if (e.match.is_complete) {
                             this.beginMatchEnd();
                         }

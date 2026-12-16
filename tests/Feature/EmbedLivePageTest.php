@@ -45,12 +45,24 @@ class EmbedLivePageTest extends TestCase
     {
         $html = $this->get('/games/ping-pong/embed-live')->assertOk()->getContent();
 
-        $leftCorner = strpos($html, 'bottom:24px;left:24px');
-        $rightCorner = strpos($html, 'bottom:24px;right:24px');
-        $this->assertNotFalse($leftCorner);
+        $this->assertMatchesRegularExpression('/<video[^>]*id="embedPlayer"[^>]*lv-mirror/s', $html);
 
-        $this->assertLessThan($rightCorner, strpos($html, 'match?.player_left?.name', $leftCorner));
-        $this->assertGreaterThan($rightCorner, strpos($html, 'match?.player_right?.name', $leftCorner));
+        $leftSide = strpos($html, 'data-side="left"');
+        $rightSide = strpos($html, 'data-side="right"');
+        $this->assertNotFalse($leftSide);
+
+        $this->assertLessThan($rightSide, strpos($html, "sideName('left')", $leftSide));
+        $this->assertGreaterThan($rightSide, strpos($html, "sideName('right')", $leftSide));
+    }
+
+    public function test_embed_live_shows_both_cameras_and_the_synced_score(): void
+    {
+        $html = $this->get('/games/ping-pong/embed-live')->assertOk()->getContent();
+
+        $this->assertStringContainsString('data-angle-picker', $html);
+        $this->assertStringContainsString('data-scorebug', $html);
+        $this->assertStringContainsString('...pingPongScoreSync()', $html);
+        $this->assertStringContainsString('this.pushScore(e.match);', $html);
     }
 
     /**

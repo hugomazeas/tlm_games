@@ -6,193 +6,143 @@
 @section('content')
 @include('games.ping-pong.partials.chrome')
 
-<div class="pph-stage w-full h-screen max-h-[calc(100dvh-60px)] flex flex-col md:flex-row !rounded-none !p-0" x-data="watchLive()" x-init="init()">
-<div class="relative flex-1 min-w-0 min-h-0 flex items-center justify-center">
+<div class="pph-stage w-full min-h-[calc(100dvh-61px)] md:h-[calc(100dvh-61px)] flex flex-col md:flex-row !rounded-none !p-0" x-data="watchLive()" x-init="init()">
+<section class="relative flex-1 min-w-0 min-h-0 flex flex-col">
 
-    {{-- ===== Match start alerts ===== --}}
-    <div x-show="showMatchAlertsBanner()" x-cloak x-transition.opacity data-match-alerts-banner
-         class="absolute z-30 top-14 inset-x-4 md:top-4 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[min(560px,calc(100%-2rem))] flex flex-col gap-1.5 px-4 py-3 rounded-xl bg-[#06081b]/90 border border-[#ffd166]/40 backdrop-blur-sm shadow-lg">
-        <div class="flex items-center gap-3">
-            <span class="text-xl leading-none">🔔</span>
-            <p class="flex-1 min-w-0 text-[13px] leading-snug text-[#f5ecd6]">
-                Get a notification when a match starts — no need to keep this page open.
-            </p>
-            <button type="button" @click="enableMatchAlerts()" :disabled="matchAlertsBusy"
-                    class="flex-shrink-0 px-4 py-1.5 rounded-full bg-[#ffd166] text-[#06081b] pph-display text-sm tracking-[0.04em] uppercase hover:bg-white transition disabled:opacity-50">
-                <span x-text="matchAlertsBusy ? '…' : 'Notify me'"></span>
-            </button>
-            <button type="button" @click="dismissMatchAlerts()" aria-label="Dismiss"
-                    class="flex-shrink-0 w-7 h-7 rounded-full text-[#f5ecd6]/50 hover:text-[#f5ecd6] hover:bg-white/10 transition">✕</button>
-        </div>
-        <p x-show="matchAlertsMessage" class="pph-mono text-[11px] text-[#ff5a4a]" x-text="matchAlertsMessage"></p>
-    </div>
+    {{-- ===== Bar: what's on, who's watching, the cameras ===== --}}
+    <header class="flex-shrink-0 flex items-center gap-2 md:gap-3 px-3 md:px-5 h-12 md:h-14 border-b border-[#f5ecd6]/10 bg-[#06081b]/80">
+        <a href="/games/ping-pong" aria-label="Back to Ping Pong"
+           class="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-[#f5ecd6]/70 hover:text-[#f5ecd6] hover:bg-white/10 no-underline">←</a>
+        <span x-show="matchActive" class="flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#ff5a4a] text-white pph-mono text-[11px] font-bold tracking-[0.18em]">
+            <span class="pph-flicker w-1.5 h-1.5 rounded-full bg-white"></span>LIVE
+        </span>
+        <span x-show="!matchActive" class="flex-shrink-0 px-2.5 py-1 rounded-md border border-[#f5ecd6]/20 text-[#f5ecd6]/55 pph-mono text-[11px] font-bold tracking-[0.18em]">OFF AIR</span>
 
-    {{-- No live match --}}
-    <template x-if="!matchActive">
-        <div class="text-center text-[#f5ecd6]/70">
-            <div class="text-5xl mb-4">🏓</div>
-            <h2 class="pph-display text-[clamp(28px,3vw,40px)] tracking-[0.04em] uppercase text-[#f5ecd6] mb-2">No live match</h2>
-            <p class="pph-mono text-[12px] tracking-[0.14em] uppercase text-[#f5ecd6]/45 mb-5">No match is being played right now.</p>
-            <p class="pph-mono text-[10px] tracking-[0.2em] uppercase text-[#f5ecd6]/30" x-text="liveConnected ? 'Live — the stream will appear here as soon as a match starts' : 'Reconnecting…'" data-live-status></p>
-            <p x-show="matchAlertsOn" x-cloak class="mt-4 pph-mono text-[11px] tracking-[0.14em] uppercase text-[#ffd166]/80" data-match-alerts-on>
-                🔔 You'll get a notification when a match starts ·
-                <button type="button" @click="disableMatchAlerts()" :disabled="matchAlertsBusy"
-                        class="underline uppercase hover:text-[#ffd166]">Turn off</button>
-            </p>
-            <p x-show="!showMatchAlertsBanner() && matchAlertsMessage" class="mt-2 pph-mono text-[11px] text-[#ff5a4a]" x-text="matchAlertsMessage"></p>
-            <a href="/games/ping-pong"
-               class="inline-block mt-5 px-5 py-2 rounded-full bg-[#f5ecd6] text-[#06081b] no-underline pph-display text-base tracking-[0.04em] uppercase hover:bg-white transition">
-                ← Back to Ping Pong
-            </a>
-        </div>
-    </template>
-
-    {{-- Match active --}}
-    <template x-if="matchActive">
-        <div class="relative w-full h-full flex items-center justify-center">
-            {{-- Video: the main angle, the wide one, or both (side by side, stacked on a phone) --}}
-            <video x-show="hasVideo && shownAngle() !== 'wide'" id="watchPlayer" muted autoplay playsinline
-                   class="w-full object-contain bg-black absolute top-0 left-0 -scale-x-100"
-                   :class="shownAngle() === 'both' ? 'h-1/2 md:h-full md:w-1/2' : 'h-full'"></video>
-            <video x-show="hasVideo && shownAngle() !== 'main'" id="watchPlayerWide" muted autoplay playsinline data-wide-player
-                   class="w-full object-contain bg-black absolute bottom-0 right-0"
-                   :class="shownAngle() === 'both' ? 'h-1/2 md:h-full md:w-1/2' : 'h-full'"></video>
-
-            {{-- Browsers only autoplay muted: one click turns the sound on for the rest of the visit. --}}
-            <button type="button" x-show="hasVideo && !audioOn" @click="enableAudio()" data-audio-enable
-                    class="absolute z-20 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-3 px-7 py-4 rounded-full bg-[#ffd166] text-[#06081b] border-0 cursor-pointer shadow-[0_8px_32px_rgba(0,0,0,0.6)] hover:bg-white hover:scale-105 transition">
-                <span class="absolute inset-0 rounded-full bg-[#ffd166] animate-ping opacity-40 pointer-events-none"></span>
-                <svg class="relative" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                    <line x1="23" y1="9" x2="17" y2="15"></line>
-                    <line x1="17" y1="9" x2="23" y2="15"></line>
-                </svg>
-                <span class="relative pph-display text-[clamp(18px,2.2vw,26px)] tracking-[0.04em] uppercase">Click to turn on sound</span>
-            </button>
-
-            {{-- Score-only mode --}}
-            <template x-if="!hasVideo">
-                <div class="flex flex-col items-center gap-6 px-4">
-                    <div class="flex items-center gap-4 md:gap-8">
-                        <div class="text-center">
-                            <div class="flex justify-center gap-1.5 mb-2">
-                                <x-player-avatar-js name="match?.player_left?.name" url="match?.player_left?.avatar_url" size="lg" />
-                                <template x-if="match?.mode === '2v2' && match?.team_left_player2">
-                                    <x-player-avatar-js name="match.team_left_player2.name" url="match.team_left_player2.avatar_url" size="lg" />
-                                </template>
-                            </div>
-                            <div class="text-[#ff5a4a] text-lg md:text-[1.6rem] font-bold pph-glow-red" x-text="match?.player_left?.name || 'Left'"></div>
-                            <template x-if="match?.mode === '2v2' && match?.team_left_player2">
-                                <div class="text-[#ff5a4a]/70 text-base font-medium" x-text="match.team_left_player2.name"></div>
-                            </template>
-                        </div>
-                        <div class="flex items-center gap-3 pph-mono tabular-nums">
-                            <span class="text-white text-[3rem] md:text-[5rem] font-extrabold" x-text="match?.player_left_score ?? 0"></span>
-                            <span class="text-white/20 text-3xl md:text-5xl">·</span>
-                            <span class="text-white text-[3rem] md:text-[5rem] font-extrabold" x-text="match?.player_right_score ?? 0"></span>
-                        </div>
-                        <div class="text-center">
-                            <div class="flex justify-center gap-1.5 mb-2">
-                                <x-player-avatar-js name="match?.player_right?.name" url="match?.player_right?.avatar_url" size="lg" />
-                                <template x-if="match?.mode === '2v2' && match?.team_right_player2">
-                                    <x-player-avatar-js name="match.team_right_player2.name" url="match.team_right_player2.avatar_url" size="lg" />
-                                </template>
-                            </div>
-                            <div class="text-[#3ec8ff] text-lg md:text-[1.6rem] font-bold pph-glow-blue" x-text="match?.player_right?.name || 'Right'"></div>
-                            <template x-if="match?.mode === '2v2' && match?.team_right_player2">
-                                <div class="text-[#3ec8ff]/70 text-base font-medium" x-text="match.team_right_player2.name"></div>
-                            </template>
-                        </div>
-                    </div>
-                    <div class="pph-mono text-[11px] tracking-[0.3em] uppercase text-[#f5ecd6]/30" x-text="match?.mode?.toUpperCase()"></div>
-                    <div x-show="eloOpen" class="flex flex-col md:flex-row gap-3 md:gap-6 items-center md:items-start">
-                        <div class="w-full max-w-[320px]">@include('games.ping-pong.partials.elo-preview', ['side' => 'left'])</div>
-                        <div class="w-full max-w-[320px]">@include('games.ping-pong.partials.elo-preview', ['side' => 'right'])</div>
-                    </div>
-                </div>
+        <div class="min-w-0 flex-1">
+            <template x-if="matchActive && match">
+                <h1 class="m-0 truncate pph-display uppercase tracking-[0.02em] text-[clamp(16px,1.7vw,24px)] leading-none">
+                    <span class="text-[#ff5a4a]" x-text="sideName('left')"></span>
+                    <span class="text-[#f5ecd6]/35 px-1 text-[0.7em]">vs</span>
+                    <span class="text-[#3ec8ff]" x-text="sideName('right')"></span>
+                </h1>
             </template>
+            <template x-if="!matchActive">
+                <h1 class="m-0 truncate pph-display uppercase tracking-[0.02em] text-[clamp(16px,1.7vw,24px)] leading-none text-[#f5ecd6]">Ping pong live</h1>
+            </template>
+        </div>
 
-            {{-- LIVE badge, viewer count, and who just joined --}}
-            <div class="absolute top-3 left-3 md:top-4 md:left-4 flex flex-col items-start gap-2">
-                <div class="flex items-center gap-2">
-                    <div class="flex items-center gap-1.5 bg-black/70 px-3 py-1 rounded-md backdrop-blur-sm">
-                        <span class="pph-flicker w-2 h-2 rounded-full bg-[#ff5a4a]"></span>
-                        <span class="pph-mono text-white text-[11px] font-bold tracking-[0.18em]">LIVE</span>
-                    </div>
-                    <div x-show="viewerCount() > 0" data-viewer-count
-                         class="flex items-center gap-1.5 bg-black/70 px-3 py-1 rounded-md backdrop-blur-sm pph-mono text-white text-[11px] font-bold tracking-[0.14em] uppercase"
-                         :title="namedViewers().map(v => v.name).join(', ')">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path>
-                            <circle cx="12" cy="12" r="3"></circle>
-                        </svg>
-                        <span x-text="viewerCount()"></span><span class="hidden md:inline">watching</span>
-                    </div>
+        <div x-show="matchActive && viewerCount() > 0" data-viewer-count
+             class="flex-shrink-0 flex items-center gap-1.5 pph-mono text-[#f5ecd6]/75 text-[11px] font-bold tracking-[0.14em] uppercase"
+             :title="namedViewers().map(v => v.name).join(', ')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+            <span x-text="viewerCount()"></span><span class="hidden lg:inline">watching</span>
+        </div>
+
+        <div class="hidden md:flex flex-shrink-0">@include('games.ping-pong.partials.live-camera-picker')</div>
+
+        <button type="button" x-show="matchActive && eloPreview" @click="toggleElo()" data-elo-toggle :aria-pressed="eloOpen.toString()"
+                class="hidden md:inline-flex flex-shrink-0 items-center gap-1 px-2.5 py-1.5 rounded-md border border-[#f5ecd6]/15 cursor-pointer pph-mono text-[11px] font-bold uppercase tracking-[0.12em] transition"
+                :class="eloOpen ? 'bg-[#f5ecd6]/10 text-[#f5ecd6]' : 'bg-transparent text-[#f5ecd6]/55'">
+            ELO stakes
+        </button>
+        <button type="button" @click="shareEmbed()" :aria-label="shareLabel"
+                class="flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#f5ecd6]/15 bg-transparent text-[#f5ecd6]/75 hover:text-[#f5ecd6] cursor-pointer pph-mono text-[11px] font-bold uppercase tracking-[0.12em]">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+            </svg>
+            <span class="hidden lg:inline" x-text="shareLabel"></span>
+        </button>
+        <a x-show="matchId" :href="'/games/ping-pong/matches/' + matchId + '/scoreboard'"
+           class="hidden md:inline-flex flex-shrink-0 px-2.5 py-1.5 rounded-md border border-[#f5ecd6]/15 text-[#f5ecd6]/75 hover:text-[#f5ecd6] no-underline pph-mono text-[11px] font-bold uppercase tracking-[0.12em]">Scoreboard →</a>
+    </header>
+
+    <div class="relative flex-1 min-h-0 flex flex-col bg-[#03040e]">
+
+        {{-- ===== Match start alerts ===== --}}
+        <div x-show="showMatchAlertsBanner()" x-cloak x-transition.opacity data-match-alerts-banner
+             class="absolute z-30 top-3 inset-x-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[min(560px,calc(100%-2rem))] flex flex-col gap-1.5 px-4 py-3 rounded-xl bg-[#06081b]/95 border border-[#ffd166]/40 shadow-lg">
+            <div class="flex items-center gap-3">
+                <span class="text-xl leading-none">🔔</span>
+                <p class="flex-1 min-w-0 text-[13px] leading-snug text-[#f5ecd6]">
+                    Get a notification when a match starts — no need to keep this page open.
+                </p>
+                <button type="button" @click="enableMatchAlerts()" :disabled="matchAlertsBusy"
+                        class="flex-shrink-0 px-4 py-1.5 rounded-full bg-[#ffd166] text-[#06081b] pph-display text-sm tracking-[0.04em] uppercase hover:bg-white transition disabled:opacity-50">
+                    <span x-text="matchAlertsBusy ? '…' : 'Notify me'"></span>
+                </button>
+                <button type="button" @click="dismissMatchAlerts()" aria-label="Dismiss"
+                        class="flex-shrink-0 w-7 h-7 rounded-full text-[#f5ecd6]/50 hover:text-[#f5ecd6] hover:bg-white/10 transition">✕</button>
+            </div>
+            <p x-show="matchAlertsMessage" class="pph-mono text-[11px] text-[#ff5a4a]" x-text="matchAlertsMessage"></p>
+        </div>
+
+        {{-- ===== Off air ===== --}}
+        <template x-if="!matchActive">
+            <div class="flex-1 flex flex-col items-center justify-center gap-8 px-5 py-10 text-center">
+                <div>
+                    <div class="pph-display uppercase leading-[0.85] tracking-[0.01em] text-[clamp(64px,11vw,168px)] text-[#f5ecd6]/[0.92]">Off air</div>
+                    <p class="mt-4 mb-0 pph-mono text-[12px] tracking-[0.16em] uppercase text-[#f5ecd6]/55" data-live-status
+                       x-text="liveConnected ? 'The next match comes on here by itself, no refresh needed' : 'Reconnecting…'"></p>
+                    <p x-show="matchAlertsOn" x-cloak class="mt-3 mb-0 pph-mono text-[11px] tracking-[0.14em] uppercase text-[#ffd166]/80" data-match-alerts-on>
+                        🔔 You'll get a notification when a match starts ·
+                        <button type="button" @click="disableMatchAlerts()" :disabled="matchAlertsBusy"
+                                class="bg-transparent border-0 p-0 underline uppercase text-inherit cursor-pointer pph-mono text-[11px] tracking-[0.14em] hover:text-[#ffd166]">Turn off</button>
+                    </p>
+                    <p x-show="!showMatchAlertsBanner() && matchAlertsMessage" class="mt-2 mb-0 pph-mono text-[11px] text-[#ff5a4a]" x-text="matchAlertsMessage"></p>
                 </div>
-                <template x-for="join in viewerJoins" :key="join.key">
-                    <div data-viewer-join
-                         x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0 -translate-x-2" x-transition:enter-end="opacity-100 translate-x-0"
-                         class="bg-black/70 px-3 py-1 rounded-md backdrop-blur-sm pph-mono text-[11px] tracking-[0.12em] uppercase text-[#f5ecd6]/80">
-                        <span class="text-[#ffd166] font-bold" x-text="join.name"></span> joined
+
+                <template x-if="recent.length">
+                    <div class="w-full max-w-[560px] text-left">
+                        <div class="mb-2 pph-mono text-[11px] font-bold tracking-[0.2em] uppercase text-[#f5ecd6]/40">Latest results</div>
+                        <template x-for="m in recent" :key="m.id">
+                            <a :href="'/games/ping-pong/matches/' + m.id"
+                               class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 border-t border-[#f5ecd6]/10 no-underline hover:bg-[#f5ecd6]/[0.04]">
+                                <span class="truncate text-right font-bold text-[15px]" :class="m.left_won ? 'text-[#f5ecd6]' : 'text-[#f5ecd6]/50'" x-text="m.left_label"></span>
+                                <span class="pph-display text-[20px] text-[#f5ecd6] tabular-nums">
+                                    <span :class="m.left_won ? 'text-[#ff5a4a]' : ''" x-text="m.player_left_score"></span><span class="text-[#f5ecd6]/30 px-1">–</span><span :class="!m.left_won ? 'text-[#3ec8ff]' : ''" x-text="m.player_right_score"></span>
+                                </span>
+                                <span class="truncate font-bold text-[15px]" :class="!m.left_won ? 'text-[#f5ecd6]' : 'text-[#f5ecd6]/50'" x-text="m.right_label"></span>
+                                <span class="pph-mono text-[10px] tracking-[0.1em] uppercase text-[#f5ecd6]/40 whitespace-nowrap" x-text="m.ended_at_human"></span>
+                            </a>
+                        </template>
                     </div>
                 </template>
-            </div>
 
-            {{-- Corner scores over video --}}
-            <template x-if="hasVideo && match">
-                <div>
-                    <div class="absolute bottom-3 left-3 md:bottom-6 md:left-6 max-w-[calc(50%-1rem)] flex flex-col items-center">
-                        <div x-show="eloOpen" data-elo-card="left" class="hidden md:block w-[320px] mb-3">
-                            @include('games.ping-pong.partials.elo-preview', ['side' => 'left'])
-                        </div>
-                        <x-player-avatar-js name="match?.player_left?.name" url="match?.player_left?.avatar_url" size="lg" class="mb-2 shadow-[0_4px_16px_rgba(0,0,0,0.6)]" />
-                        <span class="max-w-full truncate text-[#ff5a4a] text-2xl md:text-[2.5rem] font-bold pph-glow-red [text-shadow:0_2px_8px_rgba(0,0,0,0.8)]" x-text="match?.player_left?.name || 'Left'"></span>
-                        <span x-show="isServingLeft()" class="pph-mono text-[#ffd166] text-[10px] tracking-[0.22em] font-bold [text-shadow:0_1px_4px_rgba(0,0,0,0.8)]">SERVING</span>
-                        <span class="text-white text-[4.5rem] md:text-[10rem] font-black leading-none pph-mono [text-shadow:0_4px_16px_rgba(0,0,0,0.8)]" x-text="match?.player_left_score ?? 0"></span>
-                    </div>
-                    <div class="absolute bottom-3 right-3 md:bottom-6 md:right-6 max-w-[calc(50%-1rem)] flex flex-col items-center">
-                        <div x-show="eloOpen" data-elo-card="right" class="hidden md:block w-[320px] mb-3">
-                            @include('games.ping-pong.partials.elo-preview', ['side' => 'right'])
-                        </div>
-                        <x-player-avatar-js name="match?.player_right?.name" url="match?.player_right?.avatar_url" size="lg" class="mb-2 shadow-[0_4px_16px_rgba(0,0,0,0.6)]" />
-                        <span class="max-w-full truncate text-[#3ec8ff] text-2xl md:text-[2.5rem] font-bold pph-glow-blue [text-shadow:0_2px_8px_rgba(0,0,0,0.8)]" x-text="match?.player_right?.name || 'Right'"></span>
-                        <span x-show="isServingRight()" class="pph-mono text-[#ffd166] text-[10px] tracking-[0.22em] font-bold [text-shadow:0_1px_4px_rgba(0,0,0,0.8)]">SERVING</span>
-                        <span class="text-white text-[4.5rem] md:text-[10rem] font-black leading-none pph-mono [text-shadow:0_4px_16px_rgba(0,0,0,0.8)]" x-text="match?.player_right_score ?? 0"></span>
-                    </div>
+                <div class="flex flex-wrap justify-center gap-2">
+                    <a href="/games/ping-pong" class="px-5 py-2 rounded-full bg-[#f5ecd6] text-[#06081b] no-underline pph-display text-base tracking-[0.04em] uppercase hover:bg-white transition">← Ping pong</a>
+                    <a href="/games/ping-pong/recordings" class="px-5 py-2 rounded-full border border-[#f5ecd6]/25 text-[#f5ecd6] no-underline pph-display text-base tracking-[0.04em] uppercase hover:bg-white/10 transition">Recordings</a>
                 </div>
-            </template>
+            </div>
+        </template>
 
-            {{-- Top-right chip cluster --}}
-            <div class="absolute top-3 right-3 md:top-4 md:right-4 flex items-center gap-1.5 md:gap-2 whitespace-nowrap">
-                <div x-show="hasVideo && wideUrl" data-angle-picker role="group" aria-label="Camera"
-                     class="inline-flex rounded-md bg-black/70 backdrop-blur-sm overflow-hidden">
-                    <template x-for="option in [['main', 'Main'], ['wide', 'Wide'], ['both', 'Both']]" :key="option[0]">
-                        <button type="button" @click="setAngle(option[0])" :aria-pressed="angle === option[0]"
-                                class="px-2.5 py-1 border-0 cursor-pointer text-xs pph-mono uppercase tracking-[0.12em] transition"
-                                :class="angle === option[0] ? 'bg-[#ffd166] text-[#06081b]' : 'bg-transparent text-white hover:bg-white/10'"
-                                x-text="option[1]"></button>
+        {{-- ===== On air ===== --}}
+        <template x-if="matchActive">
+            <div class="relative flex-1 min-h-0 flex flex-col md:block">
+                @include('games.ping-pong.partials.live-stage', ['mainId' => 'watchPlayer', 'wideId' => 'watchPlayerWide', 'full' => true])
+
+                {{-- Phone: the cameras under the picture --}}
+                <div x-show="hasVideo && wideUrl" class="md:hidden flex justify-center py-2 border-b border-[#f5ecd6]/10">
+                    @include('games.ping-pong.partials.live-camera-picker')
+                </div>
+
+                {{-- Who just came to watch --}}
+                <div class="absolute z-10 left-3 bottom-3 hidden md:flex flex-col items-start gap-1.5 pointer-events-none">
+                    <template x-for="join in viewerJoins" :key="join.key">
+                        <div data-viewer-join
+                             x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0 -translate-x-2" x-transition:enter-end="opacity-100 translate-x-0"
+                             class="bg-[#06081b]/85 px-3 py-1 rounded-md pph-mono text-[11px] tracking-[0.12em] uppercase text-[#f5ecd6]/80">
+                            <span class="text-[#ffd166] font-bold" x-text="join.name"></span> joined
+                        </div>
                     </template>
                 </div>
-                <button type="button" x-show="eloPreview" @click="toggleElo()" data-elo-toggle
-                        class="hidden md:inline-flex items-center gap-1 px-3 py-1 rounded-md bg-black/70 text-white text-xs border-0 cursor-pointer backdrop-blur-sm pph-mono uppercase tracking-[0.12em]">
-                    ELO <span x-text="eloOpen ? '▾' : '▸'"></span>
-                </button>
-                <button type="button" @click="shareEmbed()" :aria-label="shareLabel"
-                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-black/70 text-white text-xs border-0 cursor-pointer backdrop-blur-sm pph-mono uppercase tracking-[0.12em]">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
-                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
-                    </svg>
-                    <span class="hidden md:inline" x-text="shareLabel"></span>
-                </button>
-                <a x-show="matchId" :href="'/games/ping-pong/matches/' + matchId + '/scoreboard'"
-                   class="px-3 py-1 rounded-md bg-black/70 text-white no-underline text-xs backdrop-blur-sm pph-mono uppercase tracking-[0.12em]"><span class="md:hidden">Score</span><span class="hidden md:inline">Scoreboard</span> →</a>
-                <a href="/games/ping-pong"
-                   class="px-3 py-1 rounded-md bg-black/70 text-white no-underline text-xs backdrop-blur-sm pph-mono uppercase tracking-[0.12em]" aria-label="Back to Ping Pong">←<span class="hidden md:inline"> Back</span></a>
             </div>
-        </div>
-    </template>
-</div>
+        </template>
+    </div>
+</section>
 
     {{-- ===== Viewer chat ===== --}}
     <button type="button" x-show="!chatOpen" @click="openChat()" data-chat-tab
@@ -201,7 +151,7 @@
         <span x-show="chatUnread > 0" class="min-w-5 h-5 px-1.5 rounded-full bg-[#ff5a4a] text-white pph-mono text-[10px] font-bold flex items-center justify-center" x-text="chatUnread"></span>
     </button>
     <aside x-show="chatOpen" data-chat-sidebar
-           class="flex-shrink-0 w-full md:w-[340px] h-[45dvh] md:h-full flex flex-col gap-3 p-4 bg-[#06081b]/85 border-t md:border-t-0 md:border-l border-[#f5ecd6]/10">
+           class="flex-shrink-0 w-full md:w-[360px] h-[60dvh] md:h-full flex flex-col gap-3 p-4 bg-[#06081b]/90 border-t md:border-t-0 md:border-l border-[#f5ecd6]/10">
         <header class="flex items-center justify-between flex-shrink-0">
             <span class="pph-mono text-[12px] font-bold tracking-[0.2em] uppercase text-[#f5ecd6]/80">Live chat</span>
             <button type="button" @click="closeChat()" class="bg-transparent border-0 text-[#f5ecd6]/50 hover:text-[#f5ecd6] cursor-pointer pph-mono text-[11px] uppercase tracking-[0.14em]">Hide →</button>
@@ -296,6 +246,7 @@ function watchLive() {
         ...pingPongMatchAlerts(),
         ...pingPongViewers(),
         ...pingPongLiveAngles('watchPlayer', 'watchPlayerWide'),
+        ...pingPongScoreSync(),
 
         API: '/games/ping-pong/api',
         csrf: document.querySelector('meta[name="csrf-token"]').content,
@@ -314,6 +265,7 @@ function watchLive() {
         echo: null,
         matchChannel: null,
         shareLabel: 'Share embed',
+        recent: [],
 
         eloOpen: localStorage.getItem('ping_pong_watch_elo_open') !== '0',
 
@@ -359,6 +311,16 @@ function watchLive() {
                 if (res.ok) this.chatPlayerOptions = await res.json();
             } catch (e) {
                 // Autocomplete is a nicety; typing a name still works.
+            }
+        },
+
+        /** The last few results, for the off-air screen. */
+        async loadRecent() {
+            try {
+                const res = await fetch(`${this.API}/matches/recent`);
+                if (res.ok) this.recent = (await res.json()).slice(0, 4);
+            } catch (e) {
+                // The off-air screen works without them.
             }
         },
 
@@ -567,6 +529,7 @@ function watchLive() {
             this.initMatchAlerts();
             this.subscribeToLiveMatches();
             await this.checkForLiveMatch();
+            if (!this.matchActive) this.loadRecent();
         },
 
         /**
@@ -627,6 +590,18 @@ function watchLive() {
             this.attachWide(wideHlsUrl);
         },
 
+        /** A match comes on: its score, chat, viewers and stakes. */
+        goLive(match) {
+            this.match = match;
+            this.matchId = match.id;
+            this.matchActive = true;
+            this.resetScores(match);
+            this.subscribeToScores();
+            this.joinChat(this.matchId);
+            this.joinViewers(this.matchId);
+            this.loadEloPreview();
+        },
+
         async checkForLiveMatch() {
             if (this.checkingLiveMatch) return;
             this.checkingLiveMatch = true;
@@ -636,14 +611,8 @@ function watchLive() {
                 if (recRes.ok) {
                     const recData = await recRes.json();
                     if (recData.active && recData.hls_url) {
-                        this.match = recData.match;
-                        this.matchId = recData.match_id;
-                        this.matchActive = true;
+                        this.goLive({ ...recData.match, id: recData.match_id });
                         this.attachStream(recData.hls_url, recData.wide_hls_url);
-                        this.subscribeToScores();
-                        this.joinChat(this.matchId);
-                        this.joinViewers(this.matchId);
-                        this.loadEloPreview();
                         return;
                     }
                 }
@@ -653,14 +622,8 @@ function watchLive() {
                 if (liveRes.ok) {
                     const matches = await liveRes.json();
                     if (matches.length > 0) {
-                        this.match = matches[0];
-                        this.matchId = matches[0].id;
-                        this.matchActive = true;
                         this.hasVideo = false;
-                        this.subscribeToScores();
-                        this.joinChat(this.matchId);
-                        this.joinViewers(this.matchId);
-                        this.loadEloPreview();
+                        this.goLive(matches[0]);
                         return;
                     }
                 }
@@ -739,6 +702,7 @@ function watchLive() {
             this.eloPreview = null;
             this.destroyPlayer();
             this.detachWide();
+            this.resetScores(null);
             this.leaveMatchChannel();
             this.leaveChat();
             this.leaveViewers();
@@ -746,6 +710,7 @@ function watchLive() {
 
             // A match may have started during the tail: jump straight to it.
             await this.checkForLiveMatch();
+            if (!this.matchActive) this.loadRecent();
         },
 
         initPlayer(hlsUrl) {
@@ -804,7 +769,7 @@ function watchLive() {
 
         /** Plays with sound if the viewer turned it on; falls back to muted if the browser refuses. */
         startVideo(video) {
-            video.muted = !this.audioOn || this.shownAngle() === 'wide';
+            video.muted = !this.audioOn;
             video.play().catch(() => {
                 if (video.muted) return;
                 this.audioOn = false;
@@ -813,9 +778,9 @@ function watchLive() {
             });
         },
 
-        /** Sound from the angle on screen (side by side: the main one). */
+        /** The sound is the main camera's, whichever angle is big (the wide stream carries the same mic). */
         enableAudio() {
-            const video = document.getElementById(this.shownAngle() === 'wide' ? 'watchPlayerWide' : 'watchPlayer');
+            const video = document.getElementById('watchPlayer');
             if (!video) return;
             this.audioOn = true;
             video.muted = false;
@@ -837,18 +802,6 @@ function watchLive() {
             }
         },
 
-        isServingLeft() {
-            if (!this.match?.current_server) return false;
-            return this.match.current_server.id === this.match.player_left_id
-                || this.match.current_server.id === this.match.team_left_player2_id;
-        },
-
-        isServingRight() {
-            if (!this.match?.current_server) return false;
-            return this.match.current_server.id === this.match.player_right_id
-                || this.match.current_server.id === this.match.team_right_player2_id;
-        },
-
         leaveMatchChannel() {
             if (this.echo && this.matchChannel) {
                 this.echo.leave(this.matchChannel);
@@ -867,6 +820,8 @@ function watchLive() {
                 .listen('.match.score-updated', (e) => {
                     if (e.match) {
                         this.match = { ...this.match, ...e.match };
+                        // On screen when the video gets there; the end starts now (the video plays out).
+                        this.pushScore(e.match);
                         if (e.match.is_complete) {
                             this.beginMatchEnd();
                         }
