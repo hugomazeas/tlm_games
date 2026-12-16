@@ -774,6 +774,21 @@ class PingPongApiController extends Controller
             }
         }
 
+        // The match page's report: who served each point (unknown for matches that never
+        // saved a first server), how the odds moved, and who stood near the two players
+        // on the singles leaderboard when it ended.
+        if ($match->is_complete && $match->mode === '1v1') {
+            $response['points'] = $match->points->map(fn (PingPongPoint $point) => [
+                ...$point->toArray(),
+                'server_side' => $match->first_server_id ? $point->setRelation('match', $match)->serverSide() : null,
+            ])->all();
+            $response['win_probability_timeline'] = $this->winProbabilityService->timelineForMatch($match);
+
+            if (isset($response['elo_changes'])) {
+                $response['elo_field'] = $this->eloService->singlesFieldWhenMatchEnded($match);
+            }
+        }
+
         return response()->json($response);
     }
 

@@ -55,8 +55,8 @@ class WinProbabilityService
 
     /**
      * @return array{left: int, right: int, favored: 'left'|'right', p0: float}|null
-     *   Percentages (0-100) for each side, plus the raw pre-match prior. Null for
-     *   non-1v1 matches or when a player is missing.
+     *                                                                               Percentages (0-100) for each side, plus the raw pre-match prior. Null for
+     *                                                                               non-1v1 matches or when a player is missing.
      */
     public function forMatch(PingPongMatch $match): ?array
     {
@@ -85,17 +85,59 @@ class WinProbabilityService
     }
 
     /**
-     * Pre-match probability that `left` beats `right`, combining Elo (nudged by
-     * recent form) with the shrunk head-to-head record.
+     * A finished 1v1 match replayed point by point: the left side's chance (0-100)
+     * at 0-0, then after each point. The prior is built as the live scoreboard built
+     * it, from what was known then: the ratings saved before the match, form and
+     * head-to-head from matches that ended before it started. The score projection's
+     * historical shape (empirical and clutch tables) is today's. Null when it isn't
+     * a 1v1 match with saved ratings.
+     *
+     * @return list<int>|null
      */
-    private function priorLeftWins(int $leftId, int $rightId, int $excludeMatchId): float
+    public function timelineForMatch(PingPongMatch $match): ?array
     {
-        $eloLeft = $this->eloService->getEloFromHistory($leftId) + $this->formEloDelta($leftId, $excludeMatchId);
-        $eloRight = $this->eloService->getEloFromHistory($rightId) + $this->formEloDelta($rightId, $excludeMatchId);
+        if ($match->mode !== '1v1' || ! $match->player_left_id || ! $match->player_right_id
+            || $match->player_left_elo_before === null || $match->player_right_elo_before === null
+            || ! $match->started_at) {
+            return null;
+        }
+
+        $p0 = $this->priorLeftWins(
+            $match->player_left_id,
+            $match->player_right_id,
+            $match->id,
+            $match->player_left_elo_before,
+            $match->player_right_elo_before,
+            $match->started_at->toDateTimeString(),
+        );
+
+        $timeline = [(int) round($this->matchWinProbability($p0, 0, 0, $match->player_left_id, $match->player_right_id) * 100)];
+        foreach ($match->points as $point) {
+            $timeline[] = (int) round($this->matchWinProbability(
+                $p0,
+                $point->left_score_after,
+                $point->right_score_after,
+                $match->player_left_id,
+                $match->player_right_id,
+            ) * 100);
+        }
+
+        return $timeline;
+    }
+
+    /**
+     * Pre-match probability that `left` beats `right`, combining Elo (nudged by
+     * recent form) with the shrunk head-to-head record. A replayed match passes
+     * the ratings it had then and only counts matches that ended before it.
+     */
+    private function priorLeftWins(int $leftId, int $rightId, int $excludeMatchId, ?int $leftElo = null, ?int $rightElo = null, ?string $endedBefore = null): float
+    {
+        $eloLeft = ($leftElo ?? $this->eloService->getEloFromHistory($leftId)) + $this->formEloDelta($leftId, $excludeMatchId, $endedBefore);
+        $eloRight = ($rightElo ?? $this->eloService->getEloFromHistory($rightId)) + $this->formEloDelta($rightId, $excludeMatchId, $endedBefore);
 
         $pElo = 1 / (1 + pow(10, ($eloRight - $eloLeft) / 400));
 
-        [$leftWins, $games] = $this->headToHead($leftId, $rightId, $excludeMatchId);
+        [$leftWins, $games] = $this->headToHead($leftId, $rightId, $excludeMatchId, $endedBefore);
 
         // Beta shrinkage: with few H2H games this stays near pElo; with many it
         // converges on the real record.
@@ -107,9 +149,9 @@ class WinProbabilityService
      * Recent form expressed as an Elo adjustment: last-N win rate shrunk toward
      * .500, mapped through the logistic-inverse to Elo points, capped.
      */
-    private function formEloDelta(int $playerId, int $excludeMatchId): float
+    private function formEloDelta(int $playerId, int $excludeMatchId, ?string $endedBefore = null): float
     {
-        [$wins, $played] = $this->recentRecord($playerId, $excludeMatchId, self::FORM_WINDOW);
+        [$wins, $played] = $this->recentRecord($playerId, $excludeMatchId, self::FORM_WINDOW, $endedBefore);
 
         if ($played === 0) {
             return 0.0;
@@ -126,10 +168,11 @@ class WinProbabilityService
     /**
      * @return array{0: int, 1: int} [leftWins, totalGames] for the pairing.
      */
-    private function headToHead(int $leftId, int $rightId, int $excludeMatchId): array
+    private function headToHead(int $leftId, int $rightId, int $excludeMatchId, ?string $endedBefore = null): array
     {
         $matches = PingPongMatch::query()
             ->whereNotNull('ended_at')
+            ->when($endedBefore, fn ($q) => $q->where('ended_at', '<', $endedBefore))
             ->where('mode', '1v1')
             ->where('id', '!=', $excludeMatchId)
             ->where(function ($q) use ($leftId, $rightId) {
@@ -148,12 +191,13 @@ class WinProbabilityService
 
     /**
      * @return array{0: int, 1: int} [wins, played] over the player's last $window
-     *   finished 1v1 matches (regardless of side).
+     *                               finished 1v1 matches (regardless of side).
      */
-    private function recentRecord(int $playerId, int $excludeMatchId, int $window): array
+    private function recentRecord(int $playerId, int $excludeMatchId, int $window, ?string $endedBefore = null): array
     {
         $matches = PingPongMatch::query()
             ->whereNotNull('ended_at')
+            ->when($endedBefore, fn ($q) => $q->where('ended_at', '<', $endedBefore))
             ->where('mode', '1v1')
             ->where('id', '!=', $excludeMatchId)
             ->where(function ($q) use ($playerId) {
@@ -202,7 +246,7 @@ class WinProbabilityService
         }
 
         $table = $this->empiricalStateTable();
-        $key = ($left + $right) . ':' . ($left - $right);
+        $key = ($left + $right).':'.($left - $right);
 
         if (! isset($table[$key])) {
             return $theoretical;
@@ -284,7 +328,7 @@ class WinProbabilityService
 
             $table = [];
             foreach ($rows as $r) {
-                $table[$r->total . ':' . $r->margin] = [(int) $r->games, (int) $r->left_wins];
+                $table[$r->total.':'.$r->margin] = [(int) $r->games, (int) $r->left_wins];
             }
 
             return $table;
@@ -387,7 +431,7 @@ class WinProbabilityService
                 return $l > $r ? 1.0 : 0.0;
             }
 
-            $key = $l . ',' . $r;
+            $key = $l.','.$r;
             if (isset($memo[$key])) {
                 return $memo[$key];
             }

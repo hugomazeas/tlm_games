@@ -6,6 +6,7 @@ use App\Games\PingPong\Models\PingPongMatch;
 use App\Games\PingPong\Models\PingPongRating;
 use App\Games\PingPong\Models\PingPongRatingChange;
 use App\Games\PingPong\Models\PingPongSeason;
+use App\Models\Player;
 use Illuminate\Support\Facades\DB;
 
 class EloService
@@ -35,6 +36,49 @@ class EloService
             ->sum('rating_change');
 
         return self::DEFAULT_RATING + (int) $sum;
+    }
+
+    /**
+     * The singles leaderboard as it stood when a 1v1 match ended, without the match's two
+     * players: everyone the leaderboard listed then (a 1v1 match in the two weeks before),
+     * at their ELO at that moment (1200 + their changes so far, season resets included).
+     *
+     * @return list<array{id: int, name: string, avatar_url: ?string, elo: int}>
+     */
+    public function singlesFieldWhenMatchEnded(PingPongMatch $match): array
+    {
+        if ($match->mode !== '1v1' || ! $match->ended_at) {
+            return [];
+        }
+
+        $endedAt = $match->ended_at;
+        $active = PingPongMatch::whereNotNull('ended_at')
+            ->where('mode', '1v1')
+            ->whereBetween('ended_at', [$endedAt->copy()->subWeeks(2), $endedAt])
+            ->get(['player_left_id', 'player_right_id']);
+
+        $playerIds = $active->pluck('player_left_id')->merge($active->pluck('player_right_id'))
+            ->unique()
+            ->reject(fn (int $id) => in_array($id, [$match->player_left_id, $match->player_right_id], true))
+            ->values();
+
+        $changes = PingPongRatingChange::where('mode', '1v1')
+            ->whereIn('player_id', $playerIds)
+            ->where('created_at', '<=', $endedAt)
+            ->groupBy('player_id')
+            ->selectRaw('player_id, SUM(rating_change) AS total')
+            ->pluck('total', 'player_id');
+
+        return Player::whereIn('id', $playerIds)->get()
+            ->map(fn (Player $player) => [
+                'id' => $player->id,
+                'name' => $player->name,
+                'avatar_url' => $player->avatar_url,
+                'elo' => self::DEFAULT_RATING + (int) ($changes[$player->id] ?? 0),
+            ])
+            ->sortByDesc('elo')
+            ->values()
+            ->all();
     }
 
     public function calculateChange(int $playerRating, int $opponentRating, float $score): int
