@@ -14,7 +14,10 @@ class PingPongController extends Controller
 {
     public function play()
     {
-        return view('games.ping-pong.play');
+        return view('games.ping-pong.play', [
+            // The open season's name for the masthead (none before the first match opened Season 1).
+            'seasonName' => PingPongSeason::whereNull('ended_at')->latest('started_at')->value('name'),
+        ]);
     }
 
     public function awardDetail(Request $request, string $key, PointAwardsService $service)

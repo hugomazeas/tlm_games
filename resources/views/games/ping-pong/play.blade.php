@@ -8,71 +8,301 @@
 
 @include('games.ping-pong.partials.chrome')
 
+<style>
+    /* ===== Home: standings + lobby (everything scoped to .pphome) ===== */
+    /* Wide screens: exactly one screen tall under the nav (61px) and main's padding (2 × 16px), no page scroll */
+    .pp-container:has(.pphome) { height: calc(100vh - 93px); }
+    .pphome { position: relative; display: flex; flex-direction: column; gap: 18px; flex: 1; min-height: 0; overflow: hidden; border-radius: 24px; padding: 22px 28px 0; color: #f5ecd6; }
+    .pphome .mono, .pphome .ph-elo, .pphome .ph-pct, .pphome .ph-top1, .pphome .ph-pres { font-variant-numeric: tabular-nums; }
+
+    .pphome .ph-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; flex-shrink: 0; }
+    .pphome .ph-brand { display: flex; align-items: center; gap: 10px; font-family: 'Anton', sans-serif; font-size: clamp(30px, 2.8vw, 42px); line-height: 1; text-transform: uppercase; text-decoration: none; }
+    .pphome .ph-ping { color: #ff5a4a; }
+    .pphome .ph-pong { color: #3ec8ff; }
+    .pphome .ph-ball { display: block; width: 0.34em; height: 0.34em; border-radius: 50%; }
+    .pphome .ph-league { font-size: 15px; color: rgba(245, 236, 214, 0.55); }
+    .pphome .ph-actions { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+    .pphome .ph-modes { display: inline-flex; padding: 3px; border-radius: 999px; border: 1px solid rgba(245, 236, 214, 0.15); }
+    .pphome .ph-modes button { padding: 6px 15px; border-radius: 999px; font-size: 14px; font-weight: 600; color: rgba(245, 236, 214, 0.6); cursor: pointer; }
+    .pphome .ph-modes button.on { background: #f5ecd6; color: #06081b; }
+    .pphome .ph-log { display: inline-flex; align-items: center; gap: 8px; padding: 8px 15px; border-radius: 999px; border: 1px solid rgba(245, 236, 214, 0.2); color: #f5ecd6; text-decoration: none; font-size: 14px; font-weight: 600; white-space: nowrap; }
+    .pphome .ph-log:hover { border-color: rgba(245, 236, 214, 0.45); background: rgba(245, 236, 214, 0.06); }
+    .pphome .ph-ws { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: rgba(245, 236, 214, 0.6); }
+    .pphome .ph-ws i { width: 8px; height: 8px; border-radius: 50%; background: #ff5a4a; }
+    .pphome .ph-ws i.ok { background: #9be7c4; box-shadow: 0 0 10px #9be7c4; }
+    .pphome .ph-ws i.wait { background: #ffd166; }
+
+    .pphome .ph-cta-group, .pphome .ph-back { display: none; }
+
+    .pphome .ph-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 32px; }
+    .pphome .ph-board { order: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+    .pphome .ph-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 6px 28px 0; }
+
+    /* Lobby */
+    .pphome .ph-lobby { order: 2; min-height: 0; margin-bottom: 22px; padding: 22px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; overflow-x: hidden; border-radius: 18px; border: 1px solid rgba(245, 236, 214, 0.15); background: rgba(245, 236, 214, 0.03); }
+    .pphome .ph-lobby-head { display: flex; flex-direction: column; gap: 6px; }
+    .pphome .ph-lobby-title { margin: 0; font-family: 'Anton', sans-serif; font-weight: 400; font-size: 36px; line-height: 1; text-transform: uppercase; }
+    .pphome .ph-lobby-code { font-size: 14px; color: rgba(245, 236, 214, 0.55); }
+    .pphome .ph-lobby-code b { margin-left: 4px; font-family: 'JetBrains Mono', monospace; color: #f5ecd6; letter-spacing: 0.06em; }
+    .pphome .ph-qr { width: 190px; }
+
+    /* Live */
+    .pphome .ph-live { flex-shrink: 0; margin-bottom: 18px; padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(255, 90, 74, 0.35); background: rgba(255, 90, 74, 0.06); }
+    .pphome .ph-live-head { display: flex; align-items: center; gap: 9px; margin-bottom: 6px; font-size: 14px; font-weight: 700; color: #ff5a4a; text-transform: uppercase; letter-spacing: 0.08em; }
+    .pphome .ph-live-head .pph-pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: #ff5a4a; }
+    .pphome .ph-live-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 64px; align-items: center; gap: 14px; padding: 6px 0; color: inherit; text-decoration: none; border-radius: 8px; transition: background 0.2s; }
+    .pphome .ph-live-row.flash { background: rgba(255, 209, 102, 0.12); }
+    .pphome .ph-live-side { display: flex; flex-direction: column; text-align: right; font-size: 17px; font-weight: 700; min-width: 0; }
+    .pphome .ph-live-side.r { text-align: left; }
+    .pphome .ph-live-side span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pphome .ph-live-side .serving { color: #ffd166; }
+    .pphome .ph-live-score { display: flex; align-items: baseline; gap: 8px; font-family: 'JetBrains Mono', monospace; font-size: 30px; font-weight: 700; line-height: 1; }
+    .pphome .ph-live-score .l { color: #ff5a4a; }
+    .pphome .ph-live-score .r { color: #3ec8ff; }
+    .pphome .ph-live-score i { font-style: normal; color: rgba(245, 236, 214, 0.3); }
+    .pphome .ph-live-tag { justify-self: end; font-size: 13px; font-weight: 600; color: rgba(245, 236, 214, 0.6); }
+
+    /* Standings */
+    .pphome .ph-board-head { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 20px; margin-bottom: 6px; }
+    .pphome .ph-title { margin: 0; font-family: 'Anton', sans-serif; font-weight: 400; font-size: clamp(40px, 4vw, 60px); line-height: 0.9; text-transform: uppercase; }
+    .pphome .ph-tabs { margin-left: auto; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+    .pphome .ph-tabs button { padding: 6px 13px; border-radius: 999px; border: 1px solid transparent; font-size: 14px; font-weight: 600; color: rgba(245, 236, 214, 0.55); white-space: nowrap; cursor: pointer; }
+    .pphome .ph-tabs button:hover { color: #f5ecd6; }
+    .pphome .ph-tabs button.on { color: #f5ecd6; border-color: rgba(245, 236, 214, 0.4); }
+    .pphome .ph-empty { padding: 48px 0; font-size: 16px; color: rgba(245, 236, 214, 0.55); }
+
+    .pphome .ph-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 14px 30px; margin-top: 12px; padding: 16px 18px 14px; color: inherit; text-decoration: none; border-top: 3px solid #ffd166; border-radius: 4px 4px 0 0; background: linear-gradient(100deg, rgba(255, 209, 102, 0.1), rgba(255, 209, 102, 0) 65%); }
+    .pphome .ph-hero:hover .ph-hero-name { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+    .pphome .ph-hero-who { min-width: 0; }
+    .pphome .ph-hero-rank { font-size: 15px; font-weight: 700; color: #ffd166; text-transform: uppercase; letter-spacing: 0.14em; }
+    .pphome .ph-hero-name-row { display: flex; align-items: center; gap: 16px; margin-top: 8px; min-width: 0; }
+    .pphome .ph-hero-name { font-family: 'Anton', sans-serif; font-size: clamp(46px, 5vw, 84px); line-height: 0.9; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pphome .ph-hero-note { font-size: 15px; color: rgba(245, 236, 214, 0.7); }
+    .pphome .ph-hero-elo { text-align: right; white-space: nowrap; }
+    .pphome .ph-hero-elo b { display: block; font-family: 'JetBrains Mono', monospace; font-size: clamp(44px, 4.4vw, 66px); line-height: 1; color: #ffd166; }
+    .pphome .ph-hero-elo span { font-size: 14px; color: rgba(245, 236, 214, 0.55); }
+    .pphome .ph-hero-elo em { margin-left: 8px; font-style: normal; font-size: 14px; font-weight: 600; color: #9be7c4; }
+    .pphome .ph-hero-strip { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 34px; padding-top: 12px; border-top: 1px solid rgba(255, 209, 102, 0.18); }
+    .pphome .ph-hero-trend, .pphome .ph-hero-form { display: flex; align-items: center; gap: 10px; }
+    .pphome .ph-hero-trend svg, .pphome .ph-trend svg { display: block; overflow: visible; }
+    .pphome .ph-hero-trend small, .pphome .ph-hero-form small { font-size: 13px; color: rgba(245, 236, 214, 0.55); white-space: nowrap; }
+
+    .pphome .ph-podium { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+    .pphome .ph-pod { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 16px; padding: 12px 16px 13px; color: inherit; text-decoration: none; border-top: 3px solid rgba(245, 236, 214, 0.7); border-radius: 4px 4px 0 0; background: linear-gradient(100deg, rgba(245, 236, 214, 0.07), rgba(245, 236, 214, 0) 70%); }
+    .pphome .ph-pod.p3 { border-top-color: #d99a6c; background: linear-gradient(100deg, rgba(217, 154, 108, 0.1), rgba(217, 154, 108, 0) 70%); }
+    .pphome .ph-pod:hover .ph-pod-name { text-decoration: underline; text-underline-offset: 4px; }
+    .pphome .ph-pod-rank { grid-column: 1 / -1; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em; color: rgba(245, 236, 214, 0.8); }
+    .pphome .ph-pod.p3 .ph-pod-rank { color: #d99a6c; }
+    .pphome .ph-pod-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .pphome .ph-pod .player-avatar { width: 46px; height: 46px; font-size: 16px; }
+    .pphome .ph-pod-name { font-family: 'Anton', sans-serif; font-size: clamp(28px, 2.4vw, 38px); line-height: 1; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pphome .ph-pod-elo { text-align: right; white-space: nowrap; }
+    .pphome .ph-pod-elo b { display: block; font-family: 'JetBrains Mono', monospace; font-size: clamp(26px, 2.2vw, 34px); line-height: 1; }
+    .pphome .ph-pod.p3 .ph-pod-elo b { color: #d99a6c; }
+    .pphome .ph-pod-elo small { font-size: 12px; color: rgba(245, 236, 214, 0.5); }
+    .pphome .ph-pod-strip { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding-top: 8px; border-top: 1px solid rgba(245, 236, 214, 0.1); }
+    .pphome .ph-pod-strip svg { display: block; overflow: visible; }
+    .pphome .ph-pod-strip small { font-size: 12px; color: rgba(245, 236, 214, 0.55); }
+
+    .pphome .ph-row { display: grid; grid-template-columns: 50px minmax(140px, 1fr) 96px 124px 150px 92px 80px 72px; align-items: center; gap: 14px; padding: 7px 8px; color: inherit; text-decoration: none; border-bottom: 1px solid rgba(245, 236, 214, 0.08); }
+    .pphome .dbl .ph-row { grid-template-columns: 50px minmax(140px, 1fr) 96px 124px 150px 92px; }
+    .pphome a.ph-row:hover { background: rgba(245, 236, 214, 0.04); }
+    .pphome .ph-head { padding-top: 16px; padding-bottom: 8px; font-size: 13px; color: rgba(245, 236, 214, 0.5); border-bottom-color: rgba(245, 236, 214, 0.14); }
+    .pphome .ph-head span[title] { cursor: help; }
+    .pphome .ph-rank { font-family: 'Anton', sans-serif; font-size: 30px; line-height: 1; color: rgba(245, 236, 214, 0.38); }
+    .pphome .ph-who { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .pphome .ph-name { font-size: 19px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pphome .ph-delta { flex-shrink: 0; font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700; }
+    .pphome .ph-delta.up { color: #9be7c4; }
+    .pphome .ph-delta.down { color: #ff8a7d; }
+    .pphome .ph-elo { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; }
+    .pphome .ph-elo b { font-family: 'JetBrains Mono', monospace; font-size: 21px; }
+    .pphome .ph-elo small { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: rgba(245, 236, 214, 0.45); }
+    .pphome .ph-form { display: flex; align-items: center; gap: 8px; }
+    .pphome .ph-cells { display: flex; gap: 2px; }
+    .pphome .ph-cells i { width: 8px; height: 18px; border-radius: 2px; }
+    .pphome .ph-cells.big i { width: 12px; height: 26px; border-radius: 3px; }
+    .pphome .ph-cells i.w { background: #9be7c4; }
+    .pphome .ph-cells i.l { background: #ff8a7d; }
+    .pphome .ph-streak { font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700; }
+    .pphome .ph-streak.w { color: #9be7c4; }
+    .pphome .ph-streak.l { color: #ff8a7d; }
+    .pphome .ph-pct, .pphome .ph-top1, .pphome .ph-pres { display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
+    .pphome .ph-pct b, .pphome .ph-top1 b, .pphome .ph-pres b { font-family: 'JetBrains Mono', monospace; font-size: 16px; }
+    .pphome .ph-pct small, .pphome .ph-top1 small, .pphome .ph-pres small { font-size: 12px; color: rgba(245, 236, 214, 0.5); }
+    .pphome .ph-top1 b { color: rgba(245, 236, 214, 0.3); }
+    .pphome .ph-top1 b.on { color: #ffd166; }
+
+    /* Latest results + links */
+    .pphome .ph-recent { margin-top: 34px; }
+    .pphome .ph-h2 { margin: 0 0 8px; font-family: 'Anton', sans-serif; font-weight: 400; font-size: 28px; line-height: 1; text-transform: uppercase; }
+    .pphome .ph-res { display: grid; grid-template-columns: minmax(0, auto) auto minmax(0, 1fr) auto; align-items: baseline; gap: 12px; padding: 8px 0; color: inherit; text-decoration: none; border-bottom: 1px solid rgba(245, 236, 214, 0.08); font-size: 16px; }
+    .pphome .ph-res:hover .ph-res-w { text-decoration: underline; }
+    .pphome .ph-res-w { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pphome .ph-res-s { font-family: 'JetBrains Mono', monospace; font-weight: 700; }
+    .pphome .ph-res-l { color: rgba(245, 236, 214, 0.6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pphome .ph-res-t { display: flex; gap: 8px; font-size: 13px; color: rgba(245, 236, 214, 0.5); white-space: nowrap; }
+    .pphome .ph-res-tag { color: #ffd166; }
+    .pphome .ph-links { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 26px; font-size: 15px; font-weight: 600; }
+    .pphome .ph-links a { color: rgba(245, 236, 214, 0.7); text-decoration: none; }
+    .pphome .ph-links a:first-child { color: #ff5a4a; }
+    .pphome .ph-links a:hover { color: #f5ecd6; text-decoration: underline; }
+
+    /* Narrower monitors: the board drops Presence, then At #1, before anything gets cut */
+    @media (max-width: 1439px) {
+        .pphome .ph-row { grid-template-columns: 50px minmax(140px, 1fr) 96px 124px 150px 92px 80px; }
+        .pphome .ph-pres, .pphome .ph-head > span:nth-child(8) { display: none !important; }
+    }
+
+    @media (max-width: 1279px) {
+        .pphome .ph-row { grid-template-columns: 46px minmax(130px, 1fr) 92px 112px 140px 84px; }
+        .pphome .ph-top1, .pphome .ph-pres, .pphome .ph-head > span:nth-child(n+7) { display: none !important; }
+    }
+
+    /* Wide but short monitors (1440 × 900, 1366 × 768, laptops): tighter, so the table's rows and the
+       lobby's Start button stay on screen */
+    @media (min-width: 1024px) and (max-height: 940px) {
+        .pphome { gap: 12px; padding-top: 16px; }
+        .pphome .ph-brand { font-size: 32px; }
+        .pphome .ph-body { grid-template-columns: minmax(0, 1fr) 310px; gap: 24px; }
+        .pphome .ph-title { font-size: 42px; }
+        .pphome .ph-hero { margin-top: 8px; padding: 10px 16px 10px; gap: 8px 24px; }
+        .pphome .ph-hero-name-row { margin-top: 4px; }
+        .pphome .ph-hero-name-row .player-avatar { width: 52px; height: 52px; }
+        .pphome .ph-hero-name { font-size: 54px; }
+        .pphome .ph-hero-elo b { font-size: 46px; }
+        .pphome .ph-hero-strip { padding-top: 8px; gap: 6px 26px; }
+        .pphome .ph-podium { margin-top: 10px; gap: 10px; }
+        .pphome .ph-pod { padding: 9px 14px 10px; }
+        .pphome .ph-pod .player-avatar { width: 36px; height: 36px; font-size: 13px; }
+        .pphome .ph-pod-name { font-size: 28px; }
+        .pphome .ph-pod-elo b { font-size: 26px; }
+        .pphome .ph-pod-strip { display: none; }
+        .pphome .ph-head { padding-top: 10px; padding-bottom: 6px; }
+        .pphome .ph-row { padding-top: 5px; padding-bottom: 5px; }
+        .pphome .ph-rank { font-size: 26px; }
+
+        .pphome .ph-lobby { margin-bottom: 16px; padding: 16px 18px; gap: 10px; }
+        .pphome .ph-lobby > .flex { gap: 10px; }
+        .pphome .ph-lobby-title { font-size: 28px; }
+        .pphome .ph-qr { width: 150px; margin-bottom: 18px; }
+        .pphome .ph-lobby .break-all { display: none; }
+    }
+
+    /* Phones and small tablets: one column, and the lobby is its own page (.is-lobby) */
+    @media (max-width: 1023px) {
+        .pp-container:has(.pphome) { height: auto; min-height: calc(100vh - 80px); overflow: visible; }
+        .pphome { flex: none; overflow: visible; gap: 16px; padding: 16px 14px 28px; border-radius: 18px; }
+        .pphome .ph-league, .pphome .ph-ws, .pphome .ph-log { display: none; }
+        .pphome .ph-actions { margin-left: auto; }
+
+        .pphome.is-board .ph-cta-group { display: flex; flex-direction: column; gap: 10px; }
+        .pphome .ph-cta-alt { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 18px; border-radius: 14px; border: 1px solid rgba(245, 236, 214, 0.3); color: #f5ecd6; text-decoration: none; font-size: 16px; font-weight: 600; }
+        .pphome .ph-cta-alt:hover { border-color: rgba(245, 236, 214, 0.55); background: rgba(245, 236, 214, 0.06); }
+        .pphome .ph-cta { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; width: 100%; padding: 15px 18px; border-radius: 14px; background: #f5ecd6; color: #06081b; text-align: left; cursor: pointer; }
+        .pphome .ph-cta > span:first-child { font-family: 'Anton', sans-serif; font-size: 28px; line-height: 1; text-transform: uppercase; }
+        .pphome .ph-cta-sub { grid-row: 2; font-size: 14px; color: rgba(6, 8, 27, 0.65); margin-top: 3px; }
+        .pphome .ph-cta-arrow { grid-row: 1 / 3; grid-column: 2; font-size: 30px; }
+
+        .pphome .ph-body { display: block; }
+        .pphome.is-board .ph-lobby, .pphome.is-lobby .ph-board { display: none; }
+        .pphome .ph-lobby { margin: 0; padding: 18px; }
+        .pphome .ph-back { display: inline-flex; align-self: flex-start; font-size: 15px; font-weight: 600; color: rgba(245, 236, 214, 0.7); cursor: pointer; }
+        .pphome .ph-lobby-title { font-size: 44px; }
+        .pphome .ph-qr { width: 220px; }
+        .pphome .ph-scroll { overflow: visible; padding: 0; }
+
+        .pphome .ph-tabs { margin-left: 0; width: 100%; }
+        .pphome .ph-hero { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 16px 12px 18px; }
+        .pphome .ph-hero-name { font-size: clamp(40px, 11vw, 64px); }
+        .pphome .ph-hero-name-row { gap: 12px; }
+        .pphome .ph-hero-elo { text-align: left; }
+        .pphome .ph-hero-strip { flex-direction: column; align-items: flex-start; }
+        .pphome .ph-hero-trend, .pphome .ph-hero-form { flex-wrap: wrap; }
+        .pphome .ph-hero-trend small, .pphome .ph-hero-form small { white-space: normal; }
+
+        .pphome .ph-podium { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+        .pphome .ph-pod { padding: 12px 12px 13px; }
+        .pphome .ph-head { display: none !important; }
+        .pphome .ph-row, .pphome .dbl .ph-row { grid-template-columns: 34px minmax(0, 1fr) auto 64px 32px; gap: 10px; padding: 10px 4px; }
+        .pphome .ph-pct { display: none; }
+        .pphome .ph-row .ph-cells { display: none; }
+        .pphome .ph-rank { font-size: 24px; }
+        .pphome .ph-name { font-size: 17px; }
+        .pphome .ph-elo { flex-direction: column; align-items: flex-end; gap: 0; }
+        .pphome .ph-elo b { font-size: 18px; }
+        .pphome .ph-trend svg { width: 64px; height: 26px; }
+
+        .pphome .ph-res { grid-template-columns: minmax(0, auto) auto minmax(0, 1fr); row-gap: 2px; font-size: 15px; }
+        .pphome .ph-res-t { grid-column: 1 / -1; }
+    }
+</style>
+
 <div class="pp-container" x-data="pingPong()" x-init="init()" @keydown.window="handleKeydown($event)">
 
-    <!-- SCREEN: HOME (lobby + leaderboard) -->
+    <!-- SCREEN: HOME (standings + lobby). Wide: both side by side, sized to the table's screen.
+         Narrow (phones): the standings, and the lobby is its own page (?view=new) opened by "Start a match". -->
     <template x-if="screen === 'home'">
-        <div class="pph-stage relative flex flex-col gap-5 flex-1 min-h-0 overflow-hidden rounded-3xl p-6 md:p-7 text-[#f5ecd6]/80">
+        <div class="pph-stage pphome" :class="mobileView === 'lobby' ? 'is-lobby' : 'is-board'">
 
-            {{-- ====== Masthead (slim) ============================== --}}
-            <header class="pph-net relative flex items-center justify-between gap-6 pb-3 flex-shrink-0">
-                <div class="flex items-center gap-2.5 leading-none select-none">
-                    <span class="pph-display uppercase tracking-[0.015em] text-[clamp(24px,2.6vw,38px)] text-[#ff5a4a] pph-glow-red">PING</span>
-                    <span aria-hidden="true" class="pph-ball block rounded-full w-[clamp(12px,1.1vw,16px)] h-[clamp(12px,1.1vw,16px)]"></span>
-                    <span class="pph-display uppercase tracking-[0.015em] text-[clamp(24px,2.6vw,38px)] text-[#3ec8ff] pph-glow-blue">PONG</span>
-                    <span class="hidden md:inline-block ml-3 pph-mono text-[10px] tracking-[0.28em] uppercase text-[#f5ecd6]/40">TLM Office League</span>
-                </div>
+            {{-- ====== Masthead ====================================== --}}
+            <header class="ph-top">
+                <a href="/games/ping-pong" class="ph-brand" @click.prevent="closeLobbyView()">
+                    <span class="ph-ping">Ping</span><span aria-hidden="true" class="pph-ball ph-ball"></span><span class="ph-pong">Pong</span>
+                </a>
+                <span class="ph-league">TLM office league @if (! empty($seasonName)) · {{ $seasonName }} @endif</span>
 
-                <div class="flex items-center gap-4 md:gap-6 min-w-0">
+                <div class="ph-actions">
+                    <div class="ph-modes" role="group" aria-label="Game mode">
+                        <button type="button" @click="setMode('1v1')" :class="mode === '1v1' && 'on'">Singles</button>
+                        <button type="button" @click="setMode('2v2')" :class="mode === '2v2' && 'on'">Doubles</button>
+                    </div>
+
                     {{-- Played without a screen: type the final scores in afterwards --}}
-                    <a href="/games/ping-pong/log"
-                       class="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border border-[#f5ecd6]/20 bg-[#f5ecd6]/[0.04] text-[#f5ecd6] no-underline text-[13px] font-semibold whitespace-nowrap transition hover:border-[#f5ecd6]/45 hover:bg-[#f5ecd6]/[0.08]">
+                    <a href="/games/ping-pong/log" class="ph-log">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-                        <span class="hidden sm:inline">No screen? Log final scores</span>
-                        <span class="sm:hidden">Log scores</span>
+                        <span>No screen? Log final scores</span>
                     </a>
 
-                    <div class="inline-flex items-center gap-2 pph-mono text-[11px] uppercase tracking-[0.12em] text-[#f5ecd6]/80">
-                        <span class="w-2 h-2 rounded-full"
-                              :class="{
-                                  'bg-[#9be7c4] shadow-[0_0_10px_#9be7c4]': wsStatus === 'connected',
-                                  'bg-[#ffd166] pph-flicker': wsStatus === 'connecting',
-                                  'bg-[#ff5a4a]': wsStatus === 'error' || wsStatus === 'disconnected',
-                              }"></span>
-                        <span x-show="wsStatus === 'connected'">Live</span>
-                        <span x-show="wsStatus === 'connecting'">Syncing…</span>
-                        <span x-show="wsStatus === 'error' || wsStatus === 'disconnected'">Offline</span>
-                    </div>
+                    <span class="ph-ws" :title="wsStatus === 'connected' ? 'Live updates on' : 'Live updates off'">
+                        <i :class="{ ok: wsStatus === 'connected', wait: wsStatus === 'connecting' }"></i>
+                        <span x-text="wsStatus === 'connected' ? 'Live' : (wsStatus === 'connecting' ? 'Syncing…' : 'Offline')"></span>
+                    </span>
                 </div>
             </header>
 
-            {{-- ====== Body grid ===================================== --}}
-            <div class="grid grid-cols-1 lg:grid-cols-[minmax(330px,380px)_minmax(0,1fr)] gap-5 flex-1 min-h-0">
+            {{-- Phones: the way to the lobby page, and to typing a game in afterwards --}}
+            <div class="ph-cta-group">
+                <button type="button" class="ph-cta" @click="openLobbyView()">
+                    <span>Start a match</span>
+                    <span class="ph-cta-sub">QR code, sides, free play</span>
+                    <span aria-hidden="true" class="ph-cta-arrow">→</span>
+                </button>
+                <a href="/games/ping-pong/log" class="ph-cta-alt">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                    Manual game entry
+                </a>
+            </div>
 
-                {{-- ----- LEFT: ticket-style lobby ------------------- --}}
-                <aside class="pph-ticket-notch relative flex flex-col gap-4 rounded-2xl border border-[#f5ecd6]/15 bg-gradient-to-b from-[#f5ecd6]/[0.045] to-[#f5ecd6]/[0.015] p-5 md:p-6 overflow-y-auto overflow-x-hidden">
-                    <div class="flex items-center justify-between gap-3">
-                        <div class="pph-mono text-xs tracking-[0.18em] uppercase text-[#f5ecd6]/45">
-                            Lobby <strong class="text-[#f5ecd6] font-bold tracking-[0.06em] ml-1" x-text="lobbyCode || '———'"></strong>
-                        </div>
-                        <div class="inline-flex bg-[#f5ecd6]/[0.05] border border-[#f5ecd6]/15 rounded-full p-[3px]">
-                            <button @click="setMode('1v1')"
-                                    class="px-3.5 py-1.5 rounded-full font-semibold text-xs uppercase tracking-[0.04em] transition cursor-pointer"
-                                    :class="mode === '1v1'
-                                        ? 'bg-[#f5ecd6] text-[#06081b] shadow-[0_4px_14px_rgba(245,236,214,0.22)]'
-                                        : 'text-[#f5ecd6]/45 hover:text-[#f5ecd6]'">Singles</button>
-                            <button @click="setMode('2v2')"
-                                    class="px-3.5 py-1.5 rounded-full font-semibold text-xs uppercase tracking-[0.04em] transition cursor-pointer"
-                                    :class="mode === '2v2'
-                                        ? 'bg-[#f5ecd6] text-[#06081b] shadow-[0_4px_14px_rgba(245,236,214,0.22)]'
-                                        : 'text-[#f5ecd6]/45 hover:text-[#f5ecd6]'">Doubles</button>
-                        </div>
+            {{-- ====== Body: standings + lobby ======================= --}}
+            <div class="ph-body">
+
+                {{-- ----- Lobby (the table's QR) ------------------------ --}}
+                <aside class="ph-lobby">
+                    <button type="button" class="ph-back" @click="closeLobbyView()">← Standings</button>
+
+                    <div class="ph-lobby-head">
+                        <h2 class="ph-lobby-title">Scan to play</h2>
+                        <span class="ph-lobby-code">
+                            <span x-text="mode === '2v2' ? 'Doubles' : 'Singles'"></span> lobby
+                            <b x-text="lobbyCode || '———'"></b>
+                        </span>
                     </div>
 
                     <template x-if="lobbyCode">
                         <div class="flex flex-col gap-4">
                             {{-- QR --}}
-                            <div class="relative self-center w-[200px] aspect-square bg-[#ffff] rounded-[10px] p-3 mb-5">
+                            <div class="ph-qr relative self-center aspect-square bg-[#ffff] rounded-[10px] p-3 mb-5">
                                 <div class="pph-qr-corners absolute inset-[3px] pointer-events-none">
                                     <span></span><span></span><span></span><span></span>
                                 </div>
@@ -174,157 +404,75 @@
                     </template>
                 </aside>
 
-                {{-- ----- RIGHT: feed -------------------------------- --}}
-                <section class="flex flex-col gap-4 min-h-0 min-w-0">
+                {{-- ----- Standings -------------------------------------- --}}
+                <main class="ph-board">
 
-                    {{-- ELO over time --}}
-                    <div x-show="topEloSeries.length > 0"
-                         class="flex-shrink-0 rounded-2xl border border-[#f5ecd6]/15 bg-gradient-to-b from-[#f5ecd6]/[0.03] to-[#f5ecd6]/[0.01] px-4 md:px-5 pt-4 pb-3.5">
-                        <div class="flex items-center gap-x-2.5 gap-y-1.5 mb-2.5 flex-wrap">
-                            <span class="pph-display text-base tracking-[0.14em] uppercase text-[#f5ecd6]">ELO Over Time</span>
-                            <span class="pph-mono text-[10px] tracking-[0.22em] uppercase text-[#f5ecd6]/45">Singles · Top <span x-text="topEloSeries.length"></span></span>
-                            {{-- Legend --}}
-                            <div class="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 justify-end">
-                                <template x-for="(s, i) in topEloSeries" :key="s.player_id">
-                                    <span class="inline-flex items-center gap-1.5 pph-mono text-[11px] text-[#f5ecd6]/70">
-                                        <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" :style="'background:' + eloColor(i)"></span>
-                                        <span class="truncate max-w-[90px]" x-text="s.player_name"></span>
+                    {{-- On court now --}}
+                    <section x-show="liveMatches.length > 0" x-cloak class="ph-live">
+                        <div class="ph-live-head"><span class="pph-pulse-dot"></span> On court now</div>
+                        <template x-for="lm in liveMatches" :key="lm.id">
+                            <a href="/games/ping-pong/watch" class="ph-live-row" :class="lm._flash && 'flash'">
+                                <span class="ph-live-side">
+                                    <span :class="lm.current_server_id === lm.player_left_id && 'serving'" x-text="lm.player_left?.name || '?'"></span>
+                                    <template x-if="lm.mode === '2v2' && lm.team_left_player2">
+                                        <span :class="lm.current_server_id === lm.team_left_player2_id && 'serving'" x-text="lm.team_left_player2?.name || '?'"></span>
+                                    </template>
+                                </span>
+                                <span class="ph-live-score"><b class="l" x-text="lm.player_left_score ?? 0"></b><i>–</i><b class="r" x-text="lm.player_right_score ?? 0"></b></span>
+                                <span class="ph-live-side r">
+                                    <span :class="lm.current_server_id === lm.player_right_id && 'serving'" x-text="lm.player_right?.name || '?'"></span>
+                                    <template x-if="lm.mode === '2v2' && lm.team_right_player2">
+                                        <span :class="lm.current_server_id === lm.team_right_player2_id && 'serving'" x-text="lm.team_right_player2?.name || '?'"></span>
+                                    </template>
+                                </span>
+                                <span class="ph-live-tag" x-text="lm.recording && lm.recording.status === 'recording' ? '● Rec' : 'Watch'"></span>
+                            </a>
+                        </template>
+                    </section>
+
+                    <div class="ph-board-head">
+                        <h1 class="ph-title"><span x-text="mode === '2v2' ? 'Doubles' : 'Singles'"></span> standings</h1>
+                        <div class="ph-tabs" x-show="officeLeaderboards.length > 0">
+                            <button type="button" @click="leaderboardTab = 'all'" :class="leaderboardTab === 'all' && 'on'">All offices</button>
+                            <template x-for="block in officeLeaderboards" :key="'tab-' + block.id">
+                                <button type="button" @click="leaderboardTab = block.id" :class="leaderboardTab === block.id && 'on'" x-text="block.name"></button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div class="ph-scroll">
+                        <template x-if="board.length > 0">
+                            @include('games.ping-pong.partials.home-leaderboard-rows')
+                        </template>
+                        <p x-show="board.length === 0" class="ph-empty"
+                           x-text="leaderboardTab === 'all' ? 'Nobody has played in the last 2 weeks. Be the first.' : 'Nobody from this office has played in the last 2 weeks.'"></p>
+
+                        {{-- Latest results --}}
+                        <section class="ph-recent" x-show="recentForMode.length > 0">
+                            <h2 class="ph-h2">Latest results</h2>
+                            <template x-for="m in recentForMode" :key="m.id">
+                                <a class="ph-res" :href="'/games/ping-pong/matches/' + m.id">
+                                    <span class="ph-res-w" x-text="m.left_won ? m.left_label : m.right_label"></span>
+                                    <span class="ph-res-s" x-text="(m.left_won ? m.player_left_score : m.player_right_score) + '–' + (m.left_won ? m.player_right_score : m.player_left_score)"></span>
+                                    <span class="ph-res-l" x-text="m.left_won ? m.right_label : m.left_label"></span>
+                                    <span class="ph-res-t">
+                                        <span x-show="m.free_play" class="ph-res-tag">free play</span>
+                                        <span x-show="m.logged" class="ph-res-tag">logged</span>
+                                        <span x-text="m.ended_at_human"></span>
                                     </span>
-                                </template>
-                            </div>
-                        </div>
-                        <div class="relative h-[190px] md:h-[220px]" x-ref="topEloContainer"
-                             @mousemove="onTopEloMouseMove($event)" @mouseleave="topEloTooltip.show = false">
-                            <canvas id="topEloChart"></canvas>
-                            <div class="absolute pointer-events-none z-10 rounded-lg border border-[#f5ecd6]/15 bg-[#06081b]/95 px-3 py-2 shadow-xl min-w-[140px]"
-                                 x-show="topEloTooltip.show" x-cloak
-                                 :style="'left:' + topEloTooltip.x + 'px; top:' + topEloTooltip.y + 'px;'">
-                                <div class="pph-mono text-[10px] tracking-[0.18em] uppercase text-[#f5ecd6]/50 mb-1.5" x-text="topEloTooltip.date"></div>
-                                <template x-for="row in topEloTooltip.rows" :key="row.player_id">
-                                    <div class="flex items-center gap-2 text-[12px] leading-snug">
-                                        <span class="w-2 h-2 rounded-full flex-shrink-0" :style="'background:' + row.color"></span>
-                                        <span class="text-[#f5ecd6]/75 mr-2 truncate" x-text="row.name"></span>
-                                        <span class="ml-auto font-bold text-[#f5ecd6] pph-mono" x-text="row.value"></span>
-                                    </div>
-                                </template>
-                            </div>
-                        </div>
-                    </div>
-
-                    {{-- Live --}}
-                    <div x-show="liveMatches.length > 0" class="flex-shrink-0 rounded-2xl border border-[#ff5a4a]/30 bg-gradient-to-b from-[#ff5a4a]/[0.07] to-[#ff5a4a]/[0.02] p-3.5">
-                        <div class="flex items-center gap-2.5 mb-2.5">
-                            <span class="pph-pulse-dot w-2 h-2 rounded-full bg-[#ff5a4a]"></span>
-                            <span class="pph-display text-base tracking-[0.14em] uppercase text-[#ff5a4a]">On Court Now</span>
-                            <span class="ml-auto pph-mono text-[10px] tracking-[0.22em] uppercase text-[#f5ecd6]/45" x-text="liveMatches.length + ' active'"></span>
-                        </div>
-                        <div class="flex flex-col gap-1.5">
-                            <template x-for="lm in liveMatches" :key="lm.id">
-                                <div @click="window.location.href='/games/ping-pong/watch'"
-                                     class="relative grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-3.5 py-2.5 rounded-[10px] border border-[#f5ecd6]/15 bg-[#f5ecd6]/[0.03] cursor-pointer transition hover:border-[#f5ecd6]/30 hover:bg-[#f5ecd6]/[0.05] hover:-translate-y-px"
-                                     :class="{ '!border-[#ffd166]/60 !bg-[#ffd166]/[0.08]': lm._flash }">
-                                    <template x-if="lm.recording && lm.recording.status === 'recording'">
-                                        <div class="absolute top-1.5 right-2 flex items-center gap-1 bg-[#ff5a4a]/20 rounded px-1.5 py-0.5 pph-mono text-[9px] font-bold tracking-[0.14em] text-[#ff5a4a]">
-                                            <span class="pph-flicker w-1.5 h-1.5 rounded-full bg-[#ff5a4a]"></span>REC
-                                        </div>
-                                    </template>
-
-                                    <div class="flex flex-col gap-px text-right min-w-0">
-                                        <span class="font-bold text-sm text-[#f5ecd6] truncate"
-                                              :class="{ '!text-[#ffd166] pph-serving-left': lm.current_server_id === lm.player_left_id }"
-                                              x-text="lm.player_left?.name || '?'"></span>
-                                        <template x-if="lm.mode === '2v2' && lm.team_left_player2">
-                                            <span class="font-bold text-sm text-[#f5ecd6] truncate"
-                                                  :class="{ '!text-[#ffd166] pph-serving-left': lm.current_server_id === lm.team_left_player2_id }"
-                                                  x-text="lm.team_left_player2?.name || '?'"></span>
-                                        </template>
-                                    </div>
-
-                                    <div class="relative flex items-baseline gap-1.5 pph-mono leading-none pb-2.5">
-                                        <span class="text-[22px] font-bold text-[#ff5a4a] min-w-[26px] text-center" x-text="lm.player_left_score ?? 0"></span>
-                                        <span class="text-[#f5ecd6]/25">·</span>
-                                        <span class="text-[22px] font-bold text-[#3ec8ff] min-w-[26px] text-center" x-text="lm.player_right_score ?? 0"></span>
-                                        <span class="absolute -bottom-0.5 left-1/2 -translate-x-1/2 pph-mono text-[9px] tracking-[0.22em] uppercase text-[#f5ecd6]/25" x-text="lm.mode"></span>
-                                    </div>
-
-                                    <div class="flex flex-col gap-px text-left min-w-0">
-                                        <span class="font-bold text-sm text-[#f5ecd6] truncate"
-                                              :class="{ '!text-[#ffd166] pph-serving-right': lm.current_server_id === lm.player_right_id }"
-                                              x-text="lm.player_right?.name || '?'"></span>
-                                        <template x-if="lm.mode === '2v2' && lm.team_right_player2">
-                                            <span class="font-bold text-sm text-[#f5ecd6] truncate"
-                                                  :class="{ '!text-[#ffd166] pph-serving-right': lm.current_server_id === lm.team_right_player2_id }"
-                                                  x-text="lm.team_right_player2?.name || '?'"></span>
-                                        </template>
-                                    </div>
-                                </div>
+                                </a>
                             </template>
-                        </div>
-                    </div>
+                        </section>
 
-                    {{-- Leaderboard --}}
-                    <div class="flex flex-col flex-1 min-h-0 min-w-0 rounded-2xl border border-[#f5ecd6]/15 bg-gradient-to-b from-[#f5ecd6]/[0.03] to-[#f5ecd6]/[0.01] px-4 md:px-5 pt-4 pb-1">
-                        <div class="grid grid-cols-1 md:grid-cols-[auto_1fr_auto] items-center gap-3 mb-3 flex-shrink-0">
-                            <h2 class="flex items-baseline gap-2.5 m-0 min-w-0">
-                                <span class="pph-display text-[26px] tracking-[0.04em] uppercase text-[#f5ecd6]"
-                                      x-text="mode === '2v2' ? 'Doubles' : 'Singles'"></span>
-                                <span class="pph-mono text-[10px] tracking-[0.28em] uppercase text-[#f5ecd6]/45">ELO Standings</span>
-                            </h2>
-                            <div class="pph-tabs-row flex flex-nowrap gap-1 overflow-x-auto py-0.5 min-w-0 md:justify-self-start">
-                                <button type="button"
-                                        @click="leaderboardTab = 'all'"
-                                        class="px-3 py-1 rounded-full border border-[#f5ecd6]/15 text-xs font-semibold whitespace-nowrap transition cursor-pointer"
-                                        :class="leaderboardTab === 'all'
-                                            ? 'bg-[#f5ecd6] text-[#06081b] border-[#f5ecd6]'
-                                            : 'bg-transparent text-[#f5ecd6]/45 hover:text-[#f5ecd6] hover:border-[#f5ecd6]/30'">All</button>
-                                <template x-for="block in officeLeaderboards" :key="'tab-' + block.id">
-                                    <button type="button"
-                                            @click="leaderboardTab = block.id"
-                                            class="px-3 py-1 rounded-full border border-[#f5ecd6]/15 text-xs font-semibold whitespace-nowrap transition cursor-pointer"
-                                            :class="leaderboardTab === block.id
-                                                ? 'bg-[#f5ecd6] text-[#06081b] border-[#f5ecd6]'
-                                                : 'bg-transparent text-[#f5ecd6]/45 hover:text-[#f5ecd6] hover:border-[#f5ecd6]/30'"
-                                            x-text="block.name"></button>
-                                </template>
-                            </div>
-                            <div class="flex gap-2 justify-self-end">
-                                <a x-show="leaderboard.length > 0" href="/games/ping-pong/stats"
-                                   class="px-3 py-1.5 rounded-full bg-[#ff5a4a] text-[#06081b] border border-[#ff5a4a] no-underline text-xs font-semibold transition hover:bg-[#ff7a6a] hover:border-[#ff7a6a]">Full stats →</a>
-                                <a href="/games/ping-pong/recordings"
-                                   class="px-3 py-1.5 rounded-full border border-[#f5ecd6]/15 text-[#f5ecd6]/80 no-underline text-xs font-semibold transition hover:text-[#f5ecd6] hover:border-[#f5ecd6]/30 hover:bg-[#f5ecd6]/[0.04]">Recordings</a>
-                                <a href="/games/ping-pong/tournaments"
-                                   class="px-3 py-1.5 rounded-full border border-[#f5ecd6]/15 text-[#f5ecd6]/80 no-underline text-xs font-semibold transition hover:text-[#f5ecd6] hover:border-[#f5ecd6]/30 hover:bg-[#f5ecd6]/[0.04]">Tournaments</a>
-                                <a href="/games/ping-pong/lights"
-                                   class="px-3 py-1.5 rounded-full border border-[#f5ecd6]/15 text-[#f5ecd6]/80 no-underline text-xs font-semibold transition hover:text-[#f5ecd6] hover:border-[#f5ecd6]/30 hover:bg-[#f5ecd6]/[0.04]">Lights</a>
-                            </div>
-                        </div>
-
-                        <div class="overflow-y-auto overflow-x-auto flex-1 min-h-0 pb-3 -mx-1 px-1">
-                            {{-- All players --}}
-                            <div x-show="leaderboardTab === 'all'">
-                                <template x-if="leaderboard.length > 0">
-                                    @include('games.ping-pong.partials.home-leaderboard-rows', ['entriesExpr' => 'leaderboard'])
-                                </template>
-                                <div x-show="leaderboard.length === 0"
-                                     class="text-center py-14 px-5 pph-mono text-xs tracking-[0.14em] uppercase text-[#f5ecd6]/45">
-                                    No matches played yet — be the first.
-                                </div>
-                            </div>
-                            {{-- Per office --}}
-                            <template x-for="block in officeLeaderboards" :key="'panel-' + block.id">
-                                <div x-show="leaderboardTab === block.id">
-                                    <template x-if="block.entries.length > 0">
-                                        @include('games.ping-pong.partials.home-leaderboard-rows', ['entriesExpr' => 'block.entries'])
-                                    </template>
-                                    <div x-show="block.entries.length === 0"
-                                         class="text-center py-14 px-5 pph-mono text-xs tracking-[0.14em] uppercase text-[#f5ecd6]/45">
-                                        No players from this office yet.
-                                    </div>
-                                </div>
-                            </template>
-                        </div>
+                        <nav class="ph-links">
+                            <a href="/games/ping-pong/stats">Full stats →</a>
+                            <a href="/games/ping-pong/recordings">Recordings</a>
+                            <a href="/games/ping-pong/tournaments">Tournaments</a>
+                            <a href="/games/ping-pong/watch">Watch live</a>
+                            <a href="/games/ping-pong/lights">Lights</a>
+                        </nav>
                     </div>
-                </section>
+                </main>
             </div>
         </div>
     </template>
@@ -610,12 +758,15 @@ function pingPong() {
         officeLeaderboards: [],
         leaderboardTab: 'all',
 
-        // ELO over time (league chart) — fixed to Singles, all offices
-        topEloDates: [],
-        topEloSeries: [],
-        topEloColors: ['#ff5a4a', '#3ec8ff', '#ffd166', '#9be7c4', '#c792ea', '#f78fb3', '#7bd88f', '#f5ecd6'],
-        topEloChartData: null,
-        topEloTooltip: { show: false, x: 0, y: 0, date: '', rows: [] },
+        // Each ranked player's ELO day by day this season (the standings' lines), on one shared scale
+        seasonDates: [],
+        seasonLines: {},
+        seasonRange: [1200, 1200],
+        recent: [],
+
+        // Phones: 'board' (the standings) or 'lobby' (the lobby page, ?view=new)
+        narrow: false,
+        mobileView: 'board',
 
         // Lobby state
         lobbyCode: '',
@@ -659,22 +810,85 @@ function pingPong() {
                 return;
             }
 
-            await this.loadLeaderboard();
-            await this.loadLiveMatches();
-            this.subscribeLive();
-            this.loadTopEloHistory();
-            window.addEventListener('resize', () => {
-                if (this.topEloSeries.length > 0) this.renderTopEloChart();
+            // One breakpoint for the layout (CSS) and the lobby (here): below it the lobby is its own page.
+            const narrowQuery = window.matchMedia('(max-width: 1023px)');
+            this.narrow = narrowQuery.matches;
+            narrowQuery.addEventListener('change', (e) => {
+                this.narrow = e.matches;
+                if (!e.matches && this.screen === 'home' && !this.lobbyCode) this.createLobby();
             });
 
             const params = new URLSearchParams(window.location.search);
             const existingLobby = params.get('lobby');
+            if (existingLobby || params.get('view') === 'new') this.mobileView = 'lobby';
+            window.addEventListener('popstate', () => {
+                this.mobileView = new URLSearchParams(window.location.search).get('view') === 'new' ? 'lobby' : 'board';
+                if (this.mobileView === 'lobby' && !this.lobbyCode) this.createLobby();
+            });
+
+            await this.loadLeaderboard();
+            await this.loadLiveMatches();
+            this.subscribeLive();
+            this.loadSeasonLines();
+            this.loadRecent();
+
             if (existingLobby) {
                 const adopted = await this.adoptExistingLobby(existingLobby);
                 if (adopted) return;
             }
 
-            await this.createLobby();
+            if (!this.narrow || this.mobileView === 'lobby') await this.createLobby();
+        },
+
+        // Phones: the lobby is a page of its own, with its own URL so Back returns to the standings.
+        openLobbyView() {
+            if (this.mobileView === 'lobby') return;
+            this.mobileView = 'lobby';
+            history.pushState({ pingPongLobby: true }, '', '?view=new');
+            window.scrollTo(0, 0);
+            if (!this.lobbyCode) this.createLobby();
+        },
+
+        closeLobbyView() {
+            if (this.mobileView !== 'lobby') return;
+            if (history.state?.pingPongLobby) {
+                history.back();
+                return;
+            }
+            this.mobileView = 'board';
+            history.replaceState(null, '', window.location.pathname);
+        },
+
+        // The standings on screen: every office, or one office's tab.
+        get board() {
+            if (this.leaderboardTab === 'all') return this.leaderboard;
+            return this.officeLeaderboards.find((b) => b.id === this.leaderboardTab)?.entries || [];
+        },
+
+        get recentForMode() {
+            return this.recent.filter((m) => m.mode === this.mode).slice(0, 6);
+        },
+
+        leaderNote() {
+            const leader = this.board[0];
+            if (!leader || this.mode === '2v2') return '';
+            const parts = [];
+            if (leader.days_on_top > 0) parts.push(leader.days_on_top + (leader.days_on_top === 1 ? ' day' : ' days') + ' at #1 this season');
+            if (leader.title_defenses > 0) parts.push(leader.title_defenses + (leader.title_defenses === 1 ? ' title defense' : ' title defenses'));
+            return parts.join(' · ');
+        },
+
+        formText(entry) {
+            const streak = entry.win_streak > 0 ? 'Won the last ' + entry.win_streak
+                : (entry.losing_streak > 0 ? 'Lost the last ' + entry.losing_streak : '');
+            const month = entry.win_rate_30d === null ? '' : entry.win_rate_30d + '% won in 30 days';
+            return [streak, month].filter(Boolean).join(' · ');
+        },
+
+        async refreshHome() {
+            await this.loadLeaderboard();
+            this.loadSeasonLines();
+            this.loadRecent();
         },
 
         async adoptExistingLobby(code) {
@@ -702,10 +916,13 @@ function pingPong() {
         },
 
         async setMode(newMode) {
+            if (this.mode === newMode) return;
             this.mode = newMode;
+            this.seasonLines = {};
             await this.loadLeaderboard();
-            // Re-create lobby with new mode
-            await this.createLobby();
+            this.loadSeasonLines();
+            // Re-create the lobby in the new mode (phones only have one once they opened the lobby page)
+            if (!this.narrow || this.lobbyCode) await this.createLobby();
         },
 
         startClock() {
@@ -781,137 +998,77 @@ function pingPong() {
             }
         },
 
-        // --- ELO OVER TIME (league chart) ---
+        // --- THIS SEASON'S LINES + LATEST RESULTS ---
 
-        eloColor(i) {
-            return this.topEloColors[i % this.topEloColors.length];
-        },
-
-        async loadTopEloHistory() {
+        async loadSeasonLines() {
+            const mode = this.mode;
             try {
-                const res = await fetch(`${this.API}/elo-history/top?mode=1v1&limit=6`);
+                const res = await fetch(`${this.API}/elo-history/top?mode=${mode}&limit=12`);
                 const data = await res.json();
-                this.topEloDates = data.dates || [];
-                this.topEloSeries = data.series || [];
-                this.$nextTick(() => this.renderTopEloChart());
+                if (mode !== this.mode) return;
+                const lines = {};
+                let lo = 1200, hi = 1200;
+                (data.series || []).forEach((s) => {
+                    lines[s.player_id] = s.values;
+                    s.values.forEach((v) => {
+                        if (v !== null) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+                    });
+                });
+                this.seasonDates = data.dates || [];
+                this.seasonRange = [lo, hi];
+                this.seasonLines = lines;
             } catch (err) {
-                console.error('Error loading ELO over time:', err);
-                this.topEloDates = [];
-                this.topEloSeries = [];
+                console.error('Error loading the season lines:', err);
+                this.seasonLines = {};
             }
         },
 
-        renderTopEloChart() {
-            if (this.topEloSeries.length === 0 || this.topEloDates.length === 0) return;
-            const canvas = document.getElementById('topEloChart');
-            const container = this.$refs.topEloContainer;
-            if (!canvas || !container) return;
-            const rect = container.getBoundingClientRect();
-            if (rect.width <= 0 || rect.height <= 0) return;
-
-            const dpr = window.devicePixelRatio || 1;
-            canvas.width = Math.floor(rect.width * dpr);
-            canvas.height = Math.floor(rect.height * dpr);
-            canvas.style.width = rect.width + 'px';
-            canvas.style.height = rect.height + 'px';
-            const ctx = canvas.getContext('2d');
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            const w = rect.width, h = rect.height;
-            ctx.clearRect(0, 0, w, h);
-
-            const dates = this.topEloDates;
-            const series = this.topEloSeries;
-
-            // Y range across every series, always anchored on the 1200 baseline.
-            let rawMin = 1200, rawMax = 1200;
-            series.forEach((s) => s.values.forEach((v) => {
-                if (v !== null) { rawMin = Math.min(rawMin, v); rawMax = Math.max(rawMax, v); }
-            }));
-            const minY = Math.floor((rawMin - 40) / 50) * 50;
-            const maxY = Math.ceil((rawMax + 40) / 50) * 50;
-            const roughStep = (maxY - minY) / 5;
-            const yStep = roughStep <= 25 ? 25 : (roughStep <= 50 ? 50 : (roughStep <= 100 ? 100 : 200));
-            const yTicks = [];
-            for (let v = Math.ceil(minY / yStep) * yStep; v <= maxY; v += yStep) yTicks.push(v);
-            if (yTicks.length === 0) yTicks.push(1200);
-            // Plot range must contain the full padded data range so no line clips,
-            // even when the data ceiling sits between two round gridlines.
-            const chartMinY = Math.min(yTicks[0], minY);
-            const chartMaxY = Math.max(yTicks[yTicks.length - 1], maxY, chartMinY + 50);
-
-            const pad = { left: 44, right: 16, top: 12, bottom: 26 };
-            const chartW = w - pad.left - pad.right;
-            const chartH = h - pad.top - pad.bottom;
-            const yRange = chartMaxY - chartMinY || 100;
-            const toY = (v) => pad.top + chartH - ((v - chartMinY) / yRange) * chartH;
-            const toX = (i) => pad.left + (i / Math.max(1, dates.length - 1)) * chartW;
-
-            ctx.font = '10px ui-monospace, monospace';
-            yTicks.forEach((v) => {
-                const y = toY(v);
-                ctx.beginPath();
-                ctx.moveTo(pad.left, y);
-                ctx.lineTo(pad.left + chartW, y);
-                ctx.strokeStyle = 'rgba(245,236,214,0.08)';
-                ctx.lineWidth = 1;
-                ctx.stroke();
-                ctx.fillStyle = 'rgba(245,236,214,0.45)';
-                ctx.textAlign = 'right';
-                ctx.fillText(String(v), pad.left - 8, y + 3);
-            });
-
-            const xStep = Math.max(1, Math.floor(dates.length / 6));
-            ctx.fillStyle = 'rgba(245,236,214,0.45)';
-            for (let i = 0; i < dates.length; i += xStep) {
-                const d = new Date(dates[i]);
-                const label = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-                ctx.textAlign = i === 0 ? 'left' : 'center';
-                ctx.fillText(label, toX(i), pad.top + chartH + 16);
+        async loadRecent() {
+            try {
+                const res = await fetch(`${this.API}/matches/recent`);
+                this.recent = await res.json();
+            } catch (err) {
+                console.error('Error loading recent matches:', err);
             }
-
-            series.forEach((s, si) => {
-                ctx.beginPath();
-                let started = false;
-                for (let i = 0; i < s.values.length; i++) {
-                    const v = s.values[i];
-                    if (v === null) { started = false; continue; }
-                    const x = toX(i), y = toY(v);
-                    if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
-                }
-                ctx.strokeStyle = this.eloColor(si);
-                ctx.lineWidth = 2;
-                ctx.lineJoin = 'round';
-                ctx.stroke();
-            });
-
-            this.topEloChartData = { pad, chartW, chartH, n: dates.length, toX };
-            ctx.setTransform(1, 0, 0, 1, 0, 0);
         },
 
-        onTopEloMouseMove(e) {
-            const cd = this.topEloChartData;
-            if (!cd || this.topEloSeries.length === 0) return;
-            const rect = this.$refs.topEloContainer.getBoundingClientRect();
-            const mx = e.clientX - rect.left;
-            const ratio = (mx - cd.pad.left) / (cd.chartW || 1);
-            let idx = Math.round(ratio * (cd.n - 1));
-            idx = Math.max(0, Math.min(cd.n - 1, idx));
+        // "2026-12-01" → "Dec 1", read as a local day (new Date() would take it as UTC midnight).
+        dayLabel(ymd) {
+            const [y, m, d] = String(ymd).slice(0, 10).split('-').map(Number);
+            return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        },
 
-            const rows = this.topEloSeries
-                .map((s, si) => ({ player_id: s.player_id, name: s.player_name, value: s.values[idx], color: this.eloColor(si) }))
-                .filter((r) => r.value !== null)
-                .sort((a, b) => b.value - a.value);
-            if (rows.length === 0) { this.topEloTooltip.show = false; return; }
+        seasonPoints(playerId) {
+            const values = this.seasonLines[playerId] || [];
+            return values.map((v, i) => (v === null ? null : [i, v])).filter(Boolean);
+        },
 
-            const d = new Date(this.topEloDates[idx]);
-            const tipX = Math.max(8, Math.min(cd.toX(idx) + 12, rect.width - 150));
-            this.topEloTooltip = {
-                show: true,
-                x: tipX,
-                y: 8,
-                date: d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: '2-digit' }),
-                rows,
-            };
+        seasonChange(playerId) {
+            const pts = this.seasonPoints(playerId);
+            if (pts.length < 2) return '';
+            const delta = pts[pts.length - 1][1] - pts[0][1];
+            return (delta >= 0 ? '+' : '−') + Math.abs(delta) + ' since ' + this.dayLabel(this.seasonDates[pts[0][0]]);
+        },
+
+        // A player's season as a small line, on the scale every line shares; the dashed line is 1200.
+        spark(playerId, w, h) {
+            const pts = this.seasonPoints(playerId);
+            const n = this.seasonDates.length;
+            if (pts.length < 2 || n < 2) return '';
+            const [lo, hi] = this.seasonRange;
+            const pad = 4;
+            const x = (i) => pad + (i / (n - 1)) * (w - pad * 2);
+            const y = (v) => pad + ((hi - v) / ((hi - lo) || 1)) * (h - pad * 2);
+            const line = pts.map(([i, v], k) => (k ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join(' ');
+            const [firstI, firstV] = pts[0];
+            const [lastI, lastV] = pts[pts.length - 1];
+            const up = lastV >= firstV;
+            const label = this.dayLabel(this.seasonDates[firstI]) + ' ' + firstV + ' → ' + this.dayLabel(this.seasonDates[lastI]) + ' ' + lastV;
+            return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}"><title>${label}</title>`
+                + `<line x1="${pad}" x2="${w - pad}" y1="${y(1200).toFixed(1)}" y2="${y(1200).toFixed(1)}" stroke="rgba(245,236,214,0.22)" stroke-dasharray="2 3"/>`
+                + `<path d="${line}" fill="none" stroke="rgba(245,236,214,0.78)" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>`
+                + `<circle cx="${x(lastI).toFixed(1)}" cy="${y(lastV).toFixed(1)}" r="3.5" fill="${up ? '#9be7c4' : '#ff8a7d'}" stroke="#080c20" stroke-width="1.5"/>`
+                + '</svg>';
         },
 
         // --- LIVE MATCHES ---
@@ -974,7 +1131,7 @@ function pingPong() {
                         );
                         setTimeout(() => {
                             this.liveMatches = this.liveMatches.filter(m => m.id !== data.id);
-                            if (this.screen === 'home') this.loadLeaderboard();
+                            if (this.screen === 'home') this.refreshHome();
                         }, 3000);
                     }
                     return;
@@ -1052,8 +1209,8 @@ function pingPong() {
                 // Wait for x-if to render the QR container
                 this.$nextTick(() => setTimeout(() => this.generateLobbyQr(), 100));
 
-                // On mobile, auto-join with cached player
-                if (window.innerWidth < 768) {
+                // On a phone (it opened the lobby page itself), auto-join with the cached player
+                if (this.narrow) {
                     this.autoJoinCachedPlayer();
                 }
             } catch (err) {
@@ -1489,11 +1646,11 @@ function pingPong() {
             this.stopTimer();
             this.timerDisplay = '00:00';
             this.leaderboardTab = 'all';
-            await this.loadLeaderboard();
+            await this.refreshHome();
             await this.loadLiveMatches();
             this.subscribeLive();
             this.screen = 'home';
-            await this.createLobby();
+            if (!this.narrow || this.mobileView === 'lobby') await this.createLobby();
         },
 
         initLivePlayer(hlsUrl) {
