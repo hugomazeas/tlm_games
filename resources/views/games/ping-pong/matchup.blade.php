@@ -4,602 +4,616 @@
 @section('main-class', 'px-4 py-4')
 
 @section('content')
-@include('games.ping-pong.partials.chrome', ['pageTitle' => 'Matchup'])
+@include('games.ping-pong.partials.chrome', ['pageTitle' => 'Head to head'])
 
-<div class="pph-stage relative rounded-3xl p-4 md:p-7"
-     x-data="matchupChart({{ $playerA->id }}, {{ $playerB->id }})"
-     x-init="load()">
-
+<div class="pph-stage relative rounded-3xl p-4 md:p-7 overflow-x-hidden"
+     x-data="matchupPage({{ $playerA->id }}, {{ $playerB->id }})" x-init="load()">
 <style>
-    .mu { color: #f5ecd6; }
+    .mu { position: relative; color: #f5ecd6; --a: #ff5a4a; --b: #3ec8ff; }
+    .mu [x-cloak] { display: none !important; }
+    .mu .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+    .mu .faint { color: rgba(245, 236, 214, 0.45); }
+    .mu .ca { color: var(--a); }
+    .mu .cb { color: var(--b); }
 
-    .mu .mu-head {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: baseline;
-        gap: 10px;
-        padding-bottom: 14px;
-        margin-bottom: 18px;
-        border-bottom: 2px solid rgba(245, 236, 214, 0.1);
-    }
-    .mu .mu-title { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.01em; }
-    .mu .mu-a { color: #fb7185; }
-    .mu .mu-b { color: #22d3ee; }
-    .mu .mu-vs { color: rgba(245, 236, 214, 0.35); font-weight: 600; }
-    .mu .mu-record { margin-left: auto; font-size: 1.35rem; font-weight: 800; }
+    /* Face-off */
+    .mu .vs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 28px; }
+    .mu .side { display: flex; align-items: center; gap: 18px; min-width: 0; color: inherit; text-decoration: none; }
+    .mu .side.is-b { flex-direction: row-reverse; text-align: right; }
+    .mu .side .player-avatar { width: 84px; height: 84px; font-size: 28px; flex: none; }
+    .mu .side-name { font-family: 'Anton', sans-serif; font-size: clamp(36px, 5vw, 80px); line-height: 0.9; text-transform: uppercase; overflow-wrap: anywhere; }
+    .mu a.side:hover .side-name { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+    .mu .side-elo { margin-top: 8px; font-size: 15px; color: rgba(245, 236, 214, 0.6); }
+    .mu .side-elo b { font-family: 'JetBrains Mono', monospace; color: #f5ecd6; font-size: 18px; }
+    .mu .record { text-align: center; }
+    .mu .record-k { font-size: 13px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(245, 236, 214, 0.5); }
+    .mu .record-v { font-family: 'Anton', sans-serif; font-size: clamp(64px, 8vw, 128px); line-height: 0.95; white-space: nowrap; }
+    .mu .record-v .dash { color: rgba(245, 236, 214, 0.25); padding: 0 0.12em; }
+    .mu .split { display: flex; height: 8px; border-radius: 4px; overflow: hidden; gap: 2px; margin: 10px auto 8px; width: min(100%, 320px); }
+    .mu .split i { display: block; }
+    .mu .record-s { font-size: 14px; color: rgba(245, 236, 214, 0.55); }
 
-    .mu .mu-stats {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-        gap: 10px;
-        margin-bottom: 20px;
-    }
-    .mu .mu-stat {
-        background: linear-gradient(180deg, rgba(245, 236, 214, 0.045), rgba(245, 236, 214, 0.015));
-        border: 1px solid rgba(245, 236, 214, 0.1);
-        border-radius: 12px;
-        padding: 10px 12px;
-    }
-    .mu .mu-stat-label {
-        font-size: 10px;
-        text-transform: uppercase;
-        letter-spacing: 0.09em;
-        color: rgba(245, 236, 214, 0.45);
-        margin-bottom: 4px;
-    }
-    .mu .mu-stat-value { font-size: 1.05rem; font-weight: 700; }
-    .mu .mu-stat-sub { font-size: 11px; color: rgba(245, 236, 214, 0.4); margin-top: 2px; }
+    .mu .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 34px; border-top: 1px solid rgba(245, 236, 214, 0.14); border-bottom: 1px solid rgba(245, 236, 214, 0.14); }
+    .mu .fact { padding: 16px 16px 16px 0; min-width: 0; }
+    .mu .fact + .fact { padding-left: 16px; border-left: 1px solid rgba(245, 236, 214, 0.1); }
+    .mu .fact-v { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: clamp(24px, 2.6vw, 36px); line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mu .fact-l { margin-top: 8px; font-size: 15px; font-weight: 600; }
+    .mu .fact-s { margin-top: 3px; font-size: 14px; color: rgba(245, 236, 214, 0.55); }
 
-    .mu .mu-controls {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 14px;
-        margin-bottom: 12px;
-    }
-    .mu .mu-lens { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-    .mu .mu-lens-label {
-        font-size: 10px;
-        text-transform: uppercase;
-        letter-spacing: 0.09em;
-        color: rgba(245, 236, 214, 0.45);
-        margin-right: 2px;
-    }
-    .mu .mu-chip {
-        font-size: 12px;
-        font-weight: 600;
-        padding: 5px 11px;
-        border-radius: 999px;
-        border: 1px solid rgba(245, 236, 214, 0.18);
-        background: transparent;
-        color: rgba(245, 236, 214, 0.65);
-        cursor: pointer;
-        transition: all 0.15s;
-    }
-    .mu .mu-chip:hover { border-color: rgba(245, 236, 214, 0.4); color: #f5ecd6; }
-    .mu .mu-chip.active {
-        background: rgba(245, 236, 214, 0.12);
-        border-color: rgba(245, 236, 214, 0.5);
-        color: #f5ecd6;
-    }
+    /* Sections */
+    .mu .sec { margin-top: 52px; }
+    .mu .sec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-bottom: 18px; }
+    .mu .sec-title { font-family: 'Anton', sans-serif; font-size: 34px; line-height: 1; text-transform: uppercase; }
+    .mu .sec-sub { font-size: 15px; color: rgba(245, 236, 214, 0.55); }
+    .mu .empty { font-size: 15px; color: rgba(245, 236, 214, 0.5); padding: 40px 0; text-align: center; }
 
-    .mu .mu-legend {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 14px;
-        align-items: center;
-        font-size: 11px;
-        color: rgba(245, 236, 214, 0.6);
-    }
-    .mu .mu-key { display: inline-flex; align-items: center; gap: 6px; }
-    .mu .mu-swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-    .mu .mu-zone-key {
-        width: 16px;
-        height: 11px;
-        display: inline-block;
-        background: rgba(255, 209, 102, 0.07);
-        border-top: 1px solid rgba(255, 209, 102, 0.4);
-        border-bottom: 1px solid rgba(255, 209, 102, 0.4);
-        border-left: 1.5px solid rgba(255, 209, 102, 0.55);
-        margin-right: 2px;
-    }
+    /* Rivalry chart */
+    .mu .chart { position: relative; }
+    .mu .chart svg { display: block; overflow: visible; }
+    .mu .guide { position: absolute; top: 0; width: 1px; background: rgba(245, 236, 214, 0.45); pointer-events: none; }
+    .mu .tip { position: absolute; pointer-events: none; z-index: 5; padding: 8px 10px; border-radius: 8px; background: #0a0f24; border: 1px solid rgba(245, 236, 214, 0.18); font-size: 13px; line-height: 1.45; white-space: nowrap; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5); }
+    .mu .tip b { font-family: 'JetBrains Mono', monospace; }
+    .mu .legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 12px; font-size: 14px; color: rgba(245, 236, 214, 0.6); }
+    .mu .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 7px; vertical-align: -1px; }
 
-    .mu .mu-chart-wrap {
-        position: relative;
-        overflow-x: auto;
-        margin: 0 -4px;
-        padding: 0 4px;
-    }
-    .mu .mu-chart-wrap svg { display: block; }
-    .mu .mu-chart-wrap circle[data-tip] { cursor: pointer; }
+    /* Edges */
+    .mu .two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 48px; }
+    .mu .edge { display: grid; grid-template-columns: 64px minmax(0, 1fr) 150px minmax(0, 1fr) 64px; gap: 12px; align-items: center; padding: 11px 0; border-top: 1px solid rgba(245, 236, 214, 0.1); }
+    .mu .edge-v { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 18px; }
+    .mu .edge-v.is-a { text-align: right; }
+    .mu .edge-l { text-align: center; font-size: 15px; font-weight: 600; }
+    .mu .edge-l span { display: block; font-size: 13px; font-weight: 400; color: rgba(245, 236, 214, 0.5); }
+    .mu .edge-track { height: 10px; border-radius: 5px; background: rgba(245, 236, 214, 0.07); display: flex; overflow: hidden; }
+    .mu .edge-track.is-a { justify-content: flex-end; }
+    .mu .edge-track i { display: block; height: 100%; border-radius: 5px; }
+    .mu .edge.lead-a .edge-v.is-a, .mu .edge.lead-b .edge-v.is-b { color: #f5ecd6; }
+    .mu .edge:not(.lead-a) .edge-v.is-a, .mu .edge:not(.lead-b) .edge-v.is-b { color: rgba(245, 236, 214, 0.5); }
+    .mu .scores { display: flex; flex-direction: column; gap: 8px; }
+    .mu .score-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 40px; gap: 12px; align-items: center; font-size: 15px; }
+    .mu .score-row b { font-family: 'Anton', sans-serif; font-size: 22px; font-weight: 400; }
+    .mu .score-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; gap: 2px; }
+    .mu .score-bar i { display: block; min-width: 3px; }
 
-    .mu .mu-tip {
-        position: fixed;
-        z-index: 60;
-        pointer-events: none;
-        background: rgba(6, 8, 27, 0.97);
-        border: 1px solid rgba(245, 236, 214, 0.18);
-        border-radius: 10px;
-        padding: 9px 11px;
-        font-size: 12px;
-        line-height: 1.5;
-        white-space: pre-line;
-        max-width: 260px;
-        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
-    }
+    /* Every meeting */
+    .mu .games { border-top: 1px solid rgba(245, 236, 214, 0.14); }
+    .mu .game { display: grid; grid-template-columns: 110px 130px minmax(0, 1fr) 80px 80px 20px; gap: 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(245, 236, 214, 0.08); color: inherit; text-decoration: none; }
+    .mu a.game:hover { background: rgba(245, 236, 214, 0.03); }
+    .mu .game-head { font-size: 13px; color: rgba(245, 236, 214, 0.5); padding: 8px 0; }
+    .mu .game-date { font-size: 15px; }
+    .mu .game-score { font-family: 'Anton', sans-serif; font-size: 26px; line-height: 1; }
+    .mu .game-score .dash { color: rgba(245, 236, 214, 0.25); padding: 0 4px; }
+    .mu .game-score .lose { color: rgba(245, 236, 214, 0.45); }
+    .mu .game-flow svg { display: block; width: 100%; height: 38px; }
+    .mu .game-n { font-family: 'JetBrains Mono', monospace; font-size: 15px; text-align: right; color: rgba(245, 236, 214, 0.65); }
+    .mu .game-go { color: rgba(245, 236, 214, 0.35); }
+    .mu .more { margin-top: 16px; padding: 9px 18px; border-radius: 999px; border: 1px solid rgba(245, 236, 214, 0.2); background: transparent; color: #f5ecd6; font-size: 15px; font-weight: 600; cursor: pointer; }
+    .mu .more:hover { border-color: rgba(245, 236, 214, 0.5); }
+    .mu .note { margin-top: 12px; font-size: 14px; color: rgba(245, 236, 214, 0.55); }
 
-    .mu .mu-pager {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        margin-top: 14px;
+    @media (max-width: 1023px) {
+        .mu .two { grid-template-columns: 1fr; gap: 40px; }
     }
-    .mu .mu-page-btn {
-        font-size: 12px;
-        font-weight: 600;
-        padding: 7px 14px;
-        border-radius: 8px;
-        border: 1px solid rgba(245, 236, 214, 0.2);
-        color: rgba(245, 236, 214, 0.75);
-        background: transparent;
-        cursor: pointer;
-    }
-    .mu .mu-page-btn:hover:not(:disabled) { border-color: rgba(245, 236, 214, 0.45); color: #f5ecd6; }
-    .mu .mu-page-btn:disabled { opacity: 0.3; cursor: default; }
-    .mu .mu-page-info { font-size: 11px; color: rgba(245, 236, 214, 0.45); }
-
-    .mu .mu-note {
-        font-size: 11px;
-        color: rgba(245, 236, 214, 0.4);
-        margin-top: 10px;
-    }
-    .mu .mu-empty, .mu .mu-loading {
-        text-align: center;
-        padding: 48px 16px;
-        color: rgba(245, 236, 214, 0.45);
+    @media (max-width: 767px) {
+        .mu .vs { grid-template-columns: 1fr 1fr; gap: 18px 12px; }
+        .mu .record { grid-column: 1 / -1; grid-row: 1; }
+        .mu .side { flex-direction: column; align-items: flex-start; gap: 10px; }
+        .mu .side.is-b { flex-direction: column; align-items: flex-end; }
+        .mu .side .player-avatar { width: 56px; height: 56px; font-size: 20px; }
+        .mu .side-name { font-size: 32px; }
+        .mu .facts { grid-template-columns: 1fr 1fr; }
+        .mu .fact:nth-child(3) { padding-left: 0; border-left: 0; }
+        .mu .fact:nth-child(n+3) { border-top: 1px solid rgba(245, 236, 214, 0.1); }
+        .mu .edge { grid-template-columns: 52px minmax(0, 1fr) 104px minmax(0, 1fr) 52px; gap: 8px; }
+        .mu .edge-v { font-size: 15px; }
+        .mu .edge-l { font-size: 13px; }
+        .mu .game { grid-template-columns: 70px 92px minmax(0, 1fr) 20px; gap: 10px; }
+        .mu .game-dur, .mu .game-elo, .mu .game-head .game-dur, .mu .game-head .game-elo { display: none; }
+        .mu .game-score { font-size: 22px; }
+        .mu .game-date { font-size: 13px; }
     }
 </style>
 
 <div class="mu">
-    <div class="mu-head">
-        <div class="mu-title">
-            <span class="mu-a">{{ $playerA->name }}</span>
-            <span class="mu-vs">vs</span>
-            <span class="mu-b">{{ $playerB->name }}</span>
-        </div>
-        <div class="mu-record" x-show="data">
-            <span class="mu-a" x-text="data?.record.a_wins"></span><span class="mu-vs"> – </span><span class="mu-b" x-text="data?.record.b_wins"></span>
-        </div>
-    </div>
-
-    <div class="mu-loading" x-show="loading">Loading matchup…</div>
-    <div class="mu-empty" x-show="error" x-text="error"></div>
-
-    <template x-if="data && data.lanes.length === 0 && !loading">
-        <div class="mu-empty">
-            No point-by-point data for this matchup yet.
-            <template x-if="data.record.games_total > 0">
-                <div style="margin-top:6px;font-size:12px;">
-                    <span x-text="data.record.games_total"></span> game(s) played, but none were scored rally-by-rally.
+    {{-- ===== Face-off ===== --}}
+    <div class="vs">
+        <a class="side is-a" href="/games/ping-pong/players/{{ $playerA->id }}">
+            <x-player-avatar-js name="data?.player_a?.name ?? ''" url="data?.player_a?.avatar_url" size="lg" />
+            <div class="min-w-0">
+                <div class="side-name ca">{{ $playerA->name }}</div>
+                <div class="side-elo" x-show="data?.player_a?.elo">ELO <b x-text="data?.player_a?.elo"></b></div>
+            </div>
+        </a>
+        <div class="record">
+            <div class="record-k">Head to head</div>
+            <div class="record-v" x-show="data">
+                <span class="ca" x-text="data?.record.a_wins"></span><span class="dash">–</span><span class="cb" x-text="data?.record.b_wins"></span>
+            </div>
+            <template x-if="data && data.record.games_total > 0">
+                <div>
+                    <div class="split">
+                        <i :style="`flex:${data.record.a_wins};background:var(--a)`"></i>
+                        <i :style="`flex:${data.record.b_wins};background:var(--b)`"></i>
+                    </div>
+                    <div class="record-s" x-text="data.record.games_total + (data.record.games_total === 1 ? ' game' : ' games') + (firstDate() ? ' since ' + firstDate() : '')"></div>
                 </div>
             </template>
         </div>
+        <a class="side is-b" href="/games/ping-pong/players/{{ $playerB->id }}">
+            <x-player-avatar-js name="data?.player_b?.name ?? ''" url="data?.player_b?.avatar_url" size="lg" />
+            <div class="min-w-0">
+                <div class="side-name cb">{{ $playerB->name }}</div>
+                <div class="side-elo" x-show="data?.player_b?.elo">ELO <b x-text="data?.player_b?.elo"></b></div>
+            </div>
+        </a>
+    </div>
+
+    <div class="empty" x-show="loading" x-cloak>Loading the rivalry…</div>
+    <div class="empty" x-show="error" x-cloak x-text="error"></div>
+    <template x-if="data && data.record.games_total === 0">
+        <div class="empty">They haven't played each other yet.</div>
     </template>
 
-    <template x-if="data && data.lanes.length > 0">
-        <div>
-            <div class="mu-stats">
-                <div class="mu-stat">
-                    <div class="mu-stat-label">Points won</div>
-                    <div class="mu-stat-value">
-                        <span class="mu-a" x-text="data.summary.points_won_a"></span><span class="mu-vs"> – </span><span class="mu-b" x-text="data.summary.points_won_b"></span>
+    <template x-if="data && data.record.games_total > 0">
+    <div>
+        <div class="facts">
+            <div class="fact">
+                <div class="fact-v" :class="lastGame().winner === 'a' ? 'ca' : 'cb'" x-text="lastGame().score_a + '–' + lastGame().score_b"></div>
+                <div class="fact-l">Last meeting</div>
+                <div class="fact-s" x-text="nameOf(lastGame().winner) + ' won · ' + dayLabel(lastGame().played_at)"></div>
+            </div>
+            <div class="fact">
+                <div class="fact-v" :class="currentRun().side === 'a' ? 'ca' : 'cb'" x-text="currentRun().count + ' in a row'"></div>
+                <div class="fact-l">Current run</div>
+                <div class="fact-s" x-text="nameOf(currentRun().side)"></div>
+            </div>
+            <div class="fact">
+                <div class="fact-v"><span class="ca" x-text="recentWins(20).a"></span><span class="faint">–</span><span class="cb" x-text="recentWins(20).b"></span></div>
+                <div class="fact-l" x-text="'Last ' + Math.min(20, history().length)"></div>
+                <div class="fact-s" x-text="recentNote()"></div>
+            </div>
+            <div class="fact">
+                <template x-if="nextOdds() !== null">
+                    <div>
+                        <div class="fact-v" :class="nextOdds() >= 0.5 ? 'ca' : 'cb'" x-text="Math.round(Math.max(nextOdds(), 1 - nextOdds()) * 100) + '%'"></div>
+                        <div class="fact-l">Next game</div>
+                        <div class="fact-s" x-text="nameOf(nextOdds() >= 0.5 ? 'a' : 'b') + ' favoured by ELO'"></div>
                     </div>
-                    <div class="mu-stat-sub" x-text="pointShare()"></div>
-                </div>
-                <div class="mu-stat">
-                    <div class="mu-stat-label">Avg length</div>
-                    <div class="mu-stat-value" x-text="formatDuration(data.summary.avg_duration_seconds)"></div>
-                    <div class="mu-stat-sub">per charted game</div>
-                </div>
-                <div class="mu-stat">
-                    <div class="mu-stat-label">Longest run</div>
-                    <div class="mu-stat-value" x-text="data.summary.longest_run ? data.summary.longest_run.length + ' pts' : '—'"></div>
-                    <div class="mu-stat-sub" x-text="data.summary.longest_run ? nameOf(data.summary.longest_run.player) : ''"></div>
-                </div>
-                <div class="mu-stat">
-                    <div class="mu-stat-label">Biggest comeback</div>
-                    <div class="mu-stat-value" x-text="data.summary.biggest_comeback ? data.summary.biggest_comeback.deficit + ' down' : '—'"></div>
-                    <div class="mu-stat-sub" x-text="data.summary.biggest_comeback ? nameOf(data.summary.biggest_comeback.player) + ' still won' : 'nobody trailed and won'"></div>
-                </div>
-                <div class="mu-stat">
-                    <div class="mu-stat-label">Deuce games</div>
-                    <div class="mu-stat-value" x-text="data.summary.deuce_games"></div>
-                    <div class="mu-stat-sub" x-show="data.summary.deuce_games > 0"
-                         x-text="data.summary.deuce_wins_a + '–' + (data.summary.deuce_games - data.summary.deuce_wins_a) + ' to ' + data.player_a.name"></div>
-                </div>
-            </div>
-
-            <div class="mu-controls">
-                <div class="mu-lens">
-                    <span class="mu-lens-label">Lens</span>
-                    <template x-for="option in lensOptions" :key="option.key">
-                        <button type="button" class="mu-chip" :class="{ active: lens === option.key }"
-                                @click="lens = option.key" x-text="option.label"></button>
-                    </template>
-                </div>
-                <div class="mu-legend" x-html="legendHtml()"></div>
-            </div>
-
-            <div class="mu-chart-wrap" x-ref="chart"
-                 @mousemove="onMove($event)" @mouseleave="tip.show = false">
-                <div x-html="svg"></div>
-            </div>
-
-            <div class="mu-pager">
-                <button type="button" class="mu-page-btn" :disabled="!hasOlder()" @click="page(1)">← Older games</button>
-                <span class="mu-page-info" x-text="rangeLabel()"></span>
-                <button type="button" class="mu-page-btn" :disabled="offset === 0" @click="page(-1)">Newer games →</button>
-            </div>
-
-            <div class="mu-note" x-show="data.record.games_total > data.games_with_points">
-                Point-by-point data exists for
-                <span x-text="data.games_with_points"></span> of
-                <span x-text="data.record.games_total"></span> games — older matches were logged as a final score only.
+                </template>
+                <template x-if="nextOdds() === null">
+                    <div>
+                        <div class="fact-v faint">—</div>
+                        <div class="fact-l">Next game</div>
+                        <div class="fact-s">No ELO this season yet</div>
+                    </div>
+                </template>
             </div>
         </div>
-    </template>
 
-    <div class="mu-tip" x-show="tip.show" :style="`left:${tip.x}px; top:${tip.y}px;`" x-text="tip.text"></div>
+        {{-- ===== The rivalry over time ===== --}}
+        <section class="sec">
+            <div class="sec-head">
+                <h2 class="sec-title">The rivalry</h2>
+                <span class="sec-sub" x-text="'Share of wins over the last ' + ROLL + ' games, game by game'"></span>
+            </div>
+            <div class="chart" x-ref="chart" @mousemove="hover($event)" @mouseleave="hoverIndex = null" @click="openHovered()"
+                 :style="hoverIndex !== null && 'cursor:pointer'">
+                <div x-html="rivalrySvg()"></div>
+                <template x-if="hoverIndex !== null">
+                    <div>
+                        <div class="guide" :style="`left:${chartX(hoverIndex)}px;height:${CHART_H + BARCODE_GAP + BARCODE_H}px`"></div>
+                        <div class="tip" :style="tipStyle()">
+                            <div><span class="faint" x-text="'Game ' + (hoverIndex + 1) + ' · ' + dayLabel(history()[hoverIndex].played_at)"></span></div>
+                            <div><b :class="history()[hoverIndex].winner === 'a' ? 'ca' : 'cb'" x-text="history()[hoverIndex].score_a + '–' + history()[hoverIndex].score_b"></b> <span x-text="nameOf(history()[hoverIndex].winner) + ' won'"></span></div>
+                            <div class="faint" x-text="rollingLabel(hoverIndex)"></div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+            <div class="legend">
+                <span><i style="background:var(--a)"></i>{{ $playerA->name }} won</span>
+                <span><i style="background:var(--b)"></i>{{ $playerB->name }} won</span>
+                <span>Above the middle line: {{ $playerA->name }} winning more of the last <span x-text="ROLL"></span></span>
+            </div>
+        </section>
+
+        {{-- ===== Edges ===== --}}
+        <template x-if="lanes.length > 0">
+            <section class="sec two">
+                <div>
+                    <div class="sec-head">
+                        <h2 class="sec-title">Edges</h2>
+                        <span class="sec-sub" x-text="'Point by point, their last ' + firstPageCount + ' charted games'"></span>
+                    </div>
+                    <template x-for="edge in edges()" :key="edge.label">
+                        <div class="edge" :class="edge.lead ? 'lead-' + edge.lead : ''">
+                            <span class="edge-v is-a" x-text="edge.aText"></span>
+                            <div class="edge-track is-a"><i :style="`width:${edge.aShare * 100}%;background:var(--a);opacity:${edge.lead === 'a' ? 1 : 0.45}`"></i></div>
+                            <div class="edge-l"><span x-text="edge.label" style="display:inline;font-size:inherit;font-weight:inherit;color:inherit"></span><span x-text="edge.note"></span></div>
+                            <div class="edge-track"><i :style="`width:${edge.bShare * 100}%;background:var(--b);opacity:${edge.lead === 'b' ? 1 : 0.45}`"></i></div>
+                            <span class="edge-v is-b" x-text="edge.bText"></span>
+                        </div>
+                    </template>
+                </div>
+                <div>
+                    <div class="sec-head">
+                        <h2 class="sec-title">Scorelines</h2>
+                        <span class="sec-sub">How their games end</span>
+                    </div>
+                    <div class="scores">
+                        <template x-for="line in scorelines()" :key="line.score">
+                            <div class="score-row">
+                                <b x-text="line.score"></b>
+                                <div class="score-bar">
+                                    <i :style="`flex:${line.a};background:var(--a)`" x-show="line.a" :title="'{{ addslashes($playerA->name) }} ' + line.a"></i>
+                                    <i :style="`flex:${line.b};background:var(--b)`" x-show="line.b" :title="'{{ addslashes($playerB->name) }} ' + line.b"></i>
+                                    <i :style="`flex:${scorelineMax() - line.a - line.b};background:transparent`"></i>
+                                </div>
+                                <span class="mono faint" x-text="line.a + line.b + '×'"></span>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </section>
+        </template>
+
+        {{-- ===== Every meeting ===== --}}
+        <section class="sec">
+            <div class="sec-head">
+                <h2 class="sec-title">Every meeting</h2>
+                <span class="sec-sub">Newest first · the line follows who led, point by point</span>
+            </div>
+            <template x-if="lanes.length === 0">
+                <p class="empty">None of their games were scored point by point.</p>
+            </template>
+            <template x-if="lanes.length > 0">
+                <div class="games">
+                    <div class="game game-head">
+                        <span>Date</span><span>Score</span><span>Who led</span><span class="game-dur" style="text-align:right">Length</span><span class="game-elo" style="text-align:right" x-text="'ELO ' + data.player_a.name.split(' ')[0]"></span><span></span>
+                    </div>
+                    <template x-for="(lane, index) in lanes" :key="lane.match_id">
+                        <a class="game" :href="'/games/ping-pong/matches/' + lane.match_id">
+                            <span class="game-date" x-text="rowDate(index)"></span>
+                            <span class="game-score">
+                                <span :class="lane.winner === 'a' ? 'ca' : 'lose'" x-text="lane.score_a"></span><span class="dash">–</span><span :class="lane.winner === 'b' ? 'cb' : 'lose'" x-text="lane.score_b"></span>
+                            </span>
+                            <span class="game-flow" x-html="flowSvg(lane)"></span>
+                            <span class="game-n game-dur" x-text="duration(lane.duration_seconds)"></span>
+                            <span class="game-n game-elo" :class="lane.elo_delta_a > 0 ? 'ca' : ''" x-text="lane.elo_delta_a === null ? '—' : (lane.elo_delta_a > 0 ? '+' : '') + lane.elo_delta_a"></span>
+                            <span class="game-go">→</span>
+                        </a>
+                    </template>
+                </div>
+            </template>
+            <button type="button" class="more" x-show="hasOlder()" @click="loadOlder()" :disabled="loadingMore"
+                    x-text="loadingMore ? 'Loading…' : 'Older games'"></button>
+            <p class="note" x-show="data.record.games_total > data.games_with_points"
+               x-text="(data.record.games_total - data.games_with_points) + ' older games were logged as a final score only: they count in the record and the rivalry, not here.'"></p>
+        </section>
+    </div>
+    </template>
 </div>
 
 <script>
-    const MU_COLOR = { a: '#fb7185', b: '#22d3ee' };
-    const MU_SURFACE = '#0a0f24';
-    const MU_INK = 'rgba(245,236,214,0.45)';
-    const MU_GRID = 'rgba(245,236,214,0.09)';
-    /** Margin at which a lane's dots hit the top or bottom of their band. Fixed
-     *  across every lane so an 11-9 grind never looks like an 11-1 rout. Set to 4
-     *  because that is where the interesting resolution is: telling a 1-point gap
-     *  from a 3-point gap matters, while everything past 4 is simply "pulling away". */
-    const MU_MARGIN_SCALE = 4;
-    const MU_PAD_L = 98;
-    const MU_PAD_R = 132;
-    const MU_PAD_T = 38;
-    const MU_AXIS_H = 36;
-    const MU_LANE_H = 84;
-    const MU_HALF = 32;
-    /** Deuce/prolongation zone. Amber is an annotation colour here, never a series. */
-    const MU_EXTRA = '255, 209, 102';
+function matchupPage(playerAId, playerBId) {
+    return {
+        ROLL: 20,
+        CHART_H: 220,
+        BARCODE_H: 22,
+        BARCODE_GAP: 14,
+        PAD_L: 44,
+        data: null,
+        lanes: [],
+        firstPageCount: 0,
+        loading: true,
+        loadingMore: false,
+        error: null,
+        offset: 0,
+        limit: 30,
+        width: 900,
+        hoverIndex: null,
 
-    function matchupChart(playerAId, playerBId) {
-        return {
-            playerAId,
-            playerBId,
-            data: null,
-            loading: true,
-            error: null,
-            lens: 'none',
-            offset: 0,
-            limit: 30,
-            width: 900,
-            tip: { show: false, x: 0, y: 0, text: '' },
-            // No "pace" lens: with time on the X axis the gap between dots already
-            // shows how long each rally took, so sizing dots by it would say it twice.
-            lensOptions: [
-                { key: 'none', label: 'None' },
-                { key: 'serve', label: 'Serve' },
-                { key: 'earned', label: 'Earned vs error' },
-            ],
+        async load() {
+            try {
+                const res = await fetch(`/games/ping-pong/api/matchup/${playerAId}/${playerBId}?limit=${this.limit}&offset=0`);
+                if (!res.ok) throw new Error('Could not load this rivalry.');
+                this.data = await res.json();
+                this.lanes = [...this.data.lanes].reverse();
+                this.firstPageCount = this.lanes.length;
+            } catch (e) {
+                this.error = e.message;
+            }
+            this.loading = false;
+            this.$nextTick(() => this.measure());
+            window.addEventListener('resize', () => this.measure());
+        },
 
-            async load() {
-                this.loading = true;
-                this.error = null;
-                try {
-                    const url = `/games/ping-pong/api/matchup/${this.playerAId}/${this.playerBId}`
-                        + `?limit=${this.limit}&offset=${this.offset}`;
-                    const response = await fetch(url);
-                    if (!response.ok) {
-                        throw new Error('Could not load this matchup.');
-                    }
-                    this.data = await response.json();
-                } catch (e) {
-                    this.error = e.message;
+        async loadOlder() {
+            if (this.loadingMore || !this.hasOlder()) return;
+            this.loadingMore = true;
+            try {
+                const next = this.offset + this.limit;
+                const res = await fetch(`/games/ping-pong/api/matchup/${playerAId}/${playerBId}?limit=${this.limit}&offset=${next}`);
+                if (res.ok) {
+                    const page = await res.json();
+                    this.offset = next;
+                    this.lanes = [...this.lanes, ...[...page.lanes].reverse()];
                 }
-                this.loading = false;
-                this.$nextTick(() => {
-                    this.measure();
-                    window.addEventListener('resize', () => this.measure(), { once: true });
+            } finally {
+                this.loadingMore = false;
+            }
+        },
+
+        hasOlder() {
+            return !!this.data && this.offset + this.limit < this.data.window.total;
+        },
+
+        measure() {
+            const el = this.$refs.chart;
+            if (el && el.clientWidth) this.width = el.clientWidth;
+        },
+
+        history() {
+            return this.data?.history ?? [];
+        },
+
+        nameOf(side) {
+            return side === 'a' ? this.data.player_a.name : this.data.player_b.name;
+        },
+
+        dayLabel(iso) {
+            if (!iso) return '—';
+            const date = new Date(iso);
+            const sameYear = date.getFullYear() === new Date().getFullYear();
+            return date.toLocaleDateString(undefined, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+        },
+
+        firstDate() {
+            const first = this.history()[0]?.played_at;
+            return first ? new Date(first).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : null;
+        },
+
+        duration(seconds) {
+            if (seconds === null || seconds === undefined) return '—';
+            return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+        },
+
+        lastGame() {
+            const h = this.history();
+            return h[h.length - 1];
+        },
+
+        /** Who won the latest games in a row, and how many. */
+        currentRun() {
+            const h = this.history();
+            const side = h[h.length - 1].winner;
+            let count = 0;
+            for (let i = h.length - 1; i >= 0 && h[i].winner === side; i--) count++;
+            return { side, count };
+        },
+
+        recentWins(n) {
+            const last = this.history().slice(-n);
+            const a = last.filter(g => g.winner === 'a').length;
+            return { a, b: last.length - a };
+        },
+
+        /** The last 20 against the whole record: who has the hand lately. */
+        recentNote() {
+            const h = this.history();
+            if (h.length < 10) return 'Too few games to tell';
+            const recent = this.recentWins(20);
+            const recentShare = recent.a / (recent.a + recent.b);
+            const allShare = this.data.record.a_wins / this.data.record.games_total;
+            const diff = recentShare - allShare;
+            if (Math.abs(diff) < 0.08) return 'In line with the record';
+            return this.nameOf(diff > 0 ? 'a' : 'b') + ' better than usual';
+        },
+
+        /** A's chance to win the next game from this season's ELOs, or null. */
+        nextOdds() {
+            const a = this.data?.player_a?.elo;
+            const b = this.data?.player_b?.elo;
+            if (!a || !b) return null;
+            return 1 / (1 + Math.pow(10, (b - a) / 400));
+        },
+
+        /** A's share of the last ROLL games at each game (fewer at the start). */
+        rolling() {
+            const h = this.history();
+            let wins = 0;
+            return h.map((g, i) => {
+                if (g.winner === 'a') wins++;
+                if (i >= this.ROLL && h[i - this.ROLL].winner === 'a') wins--;
+                return wins / Math.min(i + 1, this.ROLL);
+            });
+        },
+
+        lineStart() {
+            return this.history().length >= this.ROLL * 2 ? this.ROLL - 1 : 0;
+        },
+
+        /** The date on a meeting's row, only where the day changes (they play several a day). */
+        rowDate(index) {
+            const day = (lane) => lane?.played_at ? new Date(lane.played_at).toDateString() : null;
+            return index > 0 && day(this.lanes[index]) === day(this.lanes[index - 1]) ? '' : this.dayLabel(this.lanes[index].played_at);
+        },
+
+        rollingLabel(i) {
+            const n = Math.min(i + 1, this.ROLL);
+            const share = this.rolling()[i];
+            const a = Math.round(share * n);
+            return `Last ${n}: ${this.data.player_a.name} ${a}–${n - a}`;
+        },
+
+        plotWidth() {
+            return Math.max(100, this.width - this.PAD_L);
+        },
+
+        chartX(i) {
+            const n = this.history().length;
+            return this.PAD_L + (n === 1 ? this.plotWidth() / 2 : (i / (n - 1)) * this.plotWidth());
+        },
+
+        rivalrySvg() {
+            const h = this.history();
+            if (!h.length) return '';
+            const W = this.width;
+            const H = this.CHART_H;
+            const total = H + this.BARCODE_GAP + this.BARCODE_H + 26;
+            const y = (share) => 8 + (1 - share) * (H - 16);
+            const mid = y(0.5);
+            const roll = this.rolling();
+            // A long rivalry starts its line once a full window is in: the first few games alone swing 0–100%.
+            const from = this.lineStart();
+            const pts = roll.slice(from).map((s, i) => `${this.chartX(i + from).toFixed(1)},${y(s).toFixed(1)}`);
+            const area = `M${this.chartX(from).toFixed(1)},${mid} L${pts.join(' L')} L${this.chartX(h.length - 1).toFixed(1)},${mid} Z`;
+            const out = [`<svg width="${W}" height="${total}" role="img" aria-label="Share of wins over time">`,
+                `<defs><clipPath id="muTop"><rect x="0" y="0" width="${W}" height="${mid}"/></clipPath><clipPath id="muBot"><rect x="0" y="${mid}" width="${W}" height="${H}"/></clipPath></defs>`];
+
+            for (const share of [1, 0.75, 0.25, 0]) {
+                out.push(`<line x1="${this.PAD_L}" x2="${W}" y1="${y(share)}" y2="${y(share)}" stroke="rgba(245,236,214,0.07)"/>`);
+                out.push(`<text x="${this.PAD_L - 8}" y="${y(share) + 4}" text-anchor="end" font-size="12" fill="rgba(245,236,214,0.4)" font-family="JetBrains Mono, monospace">${Math.round(share * 100)}%</text>`);
+            }
+            out.push(`<path d="${area}" fill="rgba(255,90,74,0.22)" clip-path="url(#muTop)"/>`);
+            out.push(`<path d="${area}" fill="rgba(62,200,255,0.2)" clip-path="url(#muBot)"/>`);
+            out.push(`<line x1="${this.PAD_L}" x2="${W}" y1="${mid}" y2="${mid}" stroke="rgba(245,236,214,0.4)" stroke-dasharray="4 4"/>`);
+            out.push(`<text x="${this.PAD_L - 8}" y="${mid + 4}" text-anchor="end" font-size="12" fill="rgba(245,236,214,0.6)" font-family="JetBrains Mono, monospace">even</text>`);
+            out.push(`<polyline points="${pts.join(' ')}" fill="none" stroke="#f5ecd6" stroke-width="2" stroke-linejoin="round"/>`);
+            const end = roll[roll.length - 1];
+            out.push(`<circle cx="${this.chartX(h.length - 1)}" cy="${y(end)}" r="4.5" fill="${end >= 0.5 ? '#ff5a4a' : '#3ec8ff'}" stroke="#06081b" stroke-width="2"/>`);
+
+            // Every game as a tick, in the winner's colour
+            const top = H + this.BARCODE_GAP;
+            const tick = Math.max(1, Math.min(8, this.plotWidth() / h.length - 1));
+            h.forEach((g, i) => {
+                out.push(`<rect x="${(this.chartX(i) - tick / 2).toFixed(1)}" y="${top}" width="${tick.toFixed(1)}" height="${this.BARCODE_H}" fill="${g.winner === 'a' ? '#ff5a4a' : '#3ec8ff'}"/>`);
+            });
+
+            // Month labels under the ticks, never closer than 70 px
+            let lastLabelX = -Infinity;
+            let lastMonth = null;
+            h.forEach((g, i) => {
+                if (!g.played_at) return;
+                const d = new Date(g.played_at);
+                const key = d.getFullYear() * 12 + d.getMonth();
+                if (key === lastMonth) return;
+                lastMonth = key;
+                const x = this.chartX(i);
+                if (x - lastLabelX < 70) return;
+                lastLabelX = x;
+                const label = d.toLocaleDateString(undefined, d.getMonth() === 0 || i === 0 ? { month: 'short', year: '2-digit' } : { month: 'short' });
+                out.push(`<text x="${x}" y="${top + this.BARCODE_H + 18}" font-size="12" fill="rgba(245,236,214,0.45)">${label}</text>`);
+            });
+            out.push('</svg>');
+            return out.join('');
+        },
+
+        hover(event) {
+            const h = this.history();
+            if (!h.length) return;
+            const rect = this.$refs.chart.getBoundingClientRect();
+            const x = event.clientX - rect.left;
+            if (x < this.PAD_L - 6) {
+                this.hoverIndex = null;
+                return;
+            }
+            const n = h.length;
+            const i = n === 1 ? 0 : Math.round(((x - this.PAD_L) / this.plotWidth()) * (n - 1));
+            this.hoverIndex = Math.max(0, Math.min(n - 1, i));
+        },
+
+        tipStyle() {
+            const x = this.chartX(this.hoverIndex);
+            const flip = x > this.width - 240;
+            return `top:8px;${flip ? 'right:' + (this.width - x + 12) : 'left:' + (x + 12)}px`;
+        },
+
+        openHovered() {
+            if (this.hoverIndex === null) return;
+            window.location.href = '/games/ping-pong/matches/' + this.history()[this.hoverIndex].match_id;
+        },
+
+        /** Side-by-side comparisons over the charted window. */
+        edges() {
+            const s = this.data.summary;
+            const out = [];
+            const row = (label, note, a, b, aText, bText) => {
+                const max = Math.max(a, b) || 1;
+                out.push({ label, note, aShare: a / max, bShare: b / max, aText, bText, lead: a === b ? null : (a > b ? 'a' : 'b') });
+            };
+            const pts = s.points_won_a + s.points_won_b;
+            if (pts) row('Points won', pts + ' points', s.points_won_a, s.points_won_b, Math.round(s.points_won_a / pts * 100) + '%', Math.round(s.points_won_b / pts * 100) + '%');
+            if (s.serve_hold_a !== null && s.serve_hold_b !== null) row('Serve held', 'points won on own serve', s.serve_hold_a, s.serve_hold_b, Math.round(s.serve_hold_a * 100) + '%', Math.round(s.serve_hold_b * 100) + '%');
+            if (s.deuce_games) row('Deuce games', s.deuce_games + ' past 10–10', s.deuce_wins_a, s.deuce_games - s.deuce_wins_a, String(s.deuce_wins_a), String(s.deuce_games - s.deuce_wins_a));
+            const runs = this.bestRuns();
+            row('Longest run', 'points in a row', runs.a, runs.b, String(runs.a), String(runs.b));
+            const comebacks = this.bestComebacks();
+            row('Biggest comeback', 'points down, still won', comebacks.a, comebacks.b, comebacks.a ? '−' + comebacks.a : '—', comebacks.b ? '−' + comebacks.b : '—');
+            return out;
+        },
+
+        /** Each side's longest run of points in the first page of charted games. */
+        bestRuns() {
+            const best = { a: 0, b: 0 };
+            this.lanes.slice(0, this.firstPageCount).forEach(lane => {
+                let side = null;
+                let n = 0;
+                lane.dots.forEach(d => {
+                    n = d.scorer === side ? n + 1 : 1;
+                    side = d.scorer;
+                    best[side] = Math.max(best[side], n);
                 });
-            },
+            });
+            return best;
+        },
 
-            measure() {
-                const el = this.$refs.chart;
-                if (el && el.clientWidth) {
-                    this.width = Math.max(780, el.clientWidth);
-                }
-            },
+        bestComebacks() {
+            const best = { a: 0, b: 0 };
+            this.lanes.slice(0, this.firstPageCount).forEach(lane => {
+                const deficit = Math.max(0, ...lane.dots.map(d => lane.winner === 'a' ? -d.margin : d.margin));
+                best[lane.winner] = Math.max(best[lane.winner], deficit);
+            });
+            return best;
+        },
 
-            page(direction) {
-                const next = this.offset + direction * this.limit;
-                if (next < 0 || next >= this.data.window.total) return;
-                this.offset = next;
-                this.load();
-            },
+        /** The most common final scores (winner's score first), split by who won them. */
+        scorelines() {
+            const map = {};
+            this.history().forEach(g => {
+                const hi = Math.max(g.score_a, g.score_b);
+                const lo = Math.min(g.score_a, g.score_b);
+                const key = hi + '–' + lo;
+                map[key] = map[key] || { score: key, a: 0, b: 0, lo };
+                map[key][g.winner]++;
+            });
+            return Object.values(map).sort((x, y) => (y.a + y.b) - (x.a + x.b) || y.lo - x.lo).slice(0, 7);
+        },
 
-            hasOlder() {
-                return this.data && this.offset + this.limit < this.data.window.total;
-            },
+        scorelineMax() {
+            return Math.max(...this.scorelines().map(l => l.a + l.b));
+        },
 
-            rangeLabel() {
-                if (!this.data) return '';
-                const total = this.data.window.total;
-                const newest = Math.max(0, total - this.offset);
-                const oldest = Math.max(1, newest - this.data.lanes.length + 1);
-                return `games ${oldest}–${newest} of ${total} (oldest at top)`;
-            },
-
-            nameOf(letter) {
-                return letter === 'a' ? this.data.player_a.name : this.data.player_b.name;
-            },
-
-            pointShare() {
-                const a = this.data.summary.points_won_a;
-                const b = this.data.summary.points_won_b;
-                if (a + b === 0) return '';
-                return Math.round((a / (a + b)) * 100) + '% to ' + this.data.player_a.name;
-            },
-
-            legendHtml() {
-                const dot = (color) => `<span class="mu-swatch" style="background:${color}"></span>`;
-                const parts = [
-                    `<span class="mu-key">${dot(MU_COLOR.a)}${this.escape(this.data.player_a.name)} scored</span>`,
-                    `<span class="mu-key">${dot(MU_COLOR.b)}${this.escape(this.data.player_b.name)} scored</span>`,
-                    `<span class="mu-key">◎ final point</span>`,
-                    `<span class="mu-key">↑ above the line = ${this.escape(this.data.player_a.name)} ahead</span>`,
-                    `<span class="mu-key"><span class="mu-zone-key"></span>deuce — play past 10–10</span>`,
-                ];
-                parts.push('<span class="mu-key">wider gap = longer rally</span>');
-                if (this.lens === 'serve') {
-                    parts.push('<span class="mu-key">solid ring = serve held · dashed = broken</span>');
-                } else if (this.lens === 'earned') {
-                    parts.push('<span class="mu-key">filled = winner · hollow = opponent error</span>');
-                }
-                return parts.join('');
-            },
-
-            escape(text) {
-                return String(text).replace(/[&<>"']/g, (c) => ({
-                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-                }[c]));
-            },
-
-            /** Vertical offset within a lane, clamped so blowouts stay in their band. */
-            marginOffset(margin) {
-                const clamped = Math.max(-MU_MARGIN_SCALE, Math.min(MU_MARGIN_SCALE, margin));
-                return (clamped / MU_MARGIN_SCALE) * MU_HALF;
-            },
-
-            dotRadius(dot) {
-                return dot.is_final ? 8.5 : 6;
-            },
-
-            tipText(lane, dot) {
-                const lines = [
-                    `Point ${dot.n} · ${dot.score_a}–${dot.score_b} · ${this.formatDuration(dot.t_seconds)} in`,
-                    `${this.nameOf(dot.scorer)} scored`
-                        + (dot.cause === 'opponent_error' ? ' (opponent error)' : dot.cause === 'winner' ? ' (winner)' : ''),
-                ];
-                if (dot.shot_type) lines.push(`Shot: ${dot.shot_type}`);
-                if (dot.error_type) lines.push(`Error: ${dot.error_type}`);
-                lines.push(`Serve: ${this.nameOf(dot.server)} (${dot.held_serve ? 'held' : 'broken'})`);
-                if (dot.pace_seconds !== null) lines.push(`${dot.pace_seconds}s rally (gap to previous point)`);
-                const flags = [];
-                if (dot.net_edge) flags.push('net edge');
-                if (dot.table_edge) flags.push('table edge');
-                if (dot.body_hit) flags.push('body hit');
-                if (flags.length) lines.push(flags.join(' · '));
-                if (dot.clip_id) lines.push('Clip available — click to watch');
-                if (dot.is_final) lines.push('Match point');
-                return lines.join('\n');
-            },
-
-            onMove(event) {
-                const target = event.target.closest('[data-tip]');
-                if (!target) {
-                    this.tip.show = false;
-                    return;
-                }
-                this.tip.text = target.getAttribute('data-tip');
-                this.tip.x = Math.min(event.clientX + 14, window.innerWidth - 280);
-                this.tip.y = Math.max(12, event.clientY - 12);
-                this.tip.show = true;
-            },
-
-            get svg() {
-                const lanes = this.data?.lanes ?? [];
-                if (lanes.length === 0) return '';
-
-                // X is elapsed time, shared across lanes: a lane's physical width is
-                // the game's real duration, and the gap between two dots is the time
-                // that rally took.
-                const maxSeconds = Math.max(60, ...lanes.map((lane) => lane.duration_seconds));
-                const plotWidth = this.width - MU_PAD_L - MU_PAD_R;
-                const height = MU_PAD_T + lanes.length * MU_LANE_H + MU_AXIS_H;
-                const x = (seconds) => MU_PAD_L + (seconds / maxSeconds) * plotWidth;
-
-                const parts = [
-                    `<svg width="${this.width}" height="${height}" role="img" `
-                    + `aria-label="Point-by-point flow of every charted game in this matchup">`,
-                ];
-
-                // Tall charts scroll past the bottom axis, so label the scale at both ends.
-                parts.push(this.axisMarkup(maxSeconds, plotWidth, 14, x, false));
-
-                lanes.forEach((lane, index) => {
-                    parts.push(this.laneMarkup(lane, index, x));
-                });
-
-                parts.push(this.axisMarkup(maxSeconds, plotWidth, height - MU_AXIS_H + 12, x, true));
-                parts.push('</svg>');
-                return parts.join('');
-            },
-
-            laneMarkup(lane, index, x) {
-                const top = MU_PAD_T + index * MU_LANE_H;
-                const mid = top + MU_LANE_H / 2;
-                const endX = x(lane.duration_seconds);
-                const out = [];
-
-                // Deuce territory: from the first point where both players were on 10+.
-                const deuceIndex = lane.dots.findIndex((dot) => dot.score_a >= 10 && dot.score_b >= 10);
-                if (deuceIndex >= 0) {
-                    const deuceX = x(lane.dots[deuceIndex].t_seconds);
-                    const zoneTop = top + 6;
-                    const zoneHeight = MU_LANE_H - 12;
-                    const width = Math.max(0, endX - deuceX);
-
-                    // A bracketed, tinted zone: the band shows how much of the game ran
-                    // past 10-10, and the top/bottom rules make it read as a deliberate
-                    // annotation rather than the stray grey rectangle this used to be.
-                    out.push(`<rect x="${deuceX}" y="${zoneTop}" width="${width}" height="${zoneHeight}" `
-                        + `fill="rgba(${MU_EXTRA},0.07)"></rect>`);
-                    out.push(`<line x1="${deuceX}" y1="${zoneTop}" x2="${endX}" y2="${zoneTop}" `
-                        + `stroke="rgba(${MU_EXTRA},0.4)" stroke-width="1"></line>`);
-                    out.push(`<line x1="${deuceX}" y1="${zoneTop + zoneHeight}" x2="${endX}" `
-                        + `y2="${zoneTop + zoneHeight}" stroke="rgba(${MU_EXTRA},0.4)" stroke-width="1"></line>`);
-                    out.push(`<line x1="${deuceX}" y1="${zoneTop}" x2="${deuceX}" `
-                        + `y2="${zoneTop + zoneHeight}" stroke="rgba(${MU_EXTRA},0.55)" stroke-width="1.5"></line>`);
-                    // Both labels sit at the band's left edge and carry a surface-coloured
-                    // halo, so a final-point dot landing on the band can't obscure them.
-                    const halo = `paint-order="stroke" stroke="${MU_SURFACE}" stroke-width="3" `
-                        + `stroke-linejoin="round"`;
-
-                    out.push(`<text x="${deuceX + 6}" y="${zoneTop + 13}" font-size="9" font-weight="700" `
-                        + `fill="rgba(${MU_EXTRA},0.9)" letter-spacing="0.12em" ${halo}>DEUCE</text>`);
-
-                    // Counts the 10-10 point itself, so it matches the dots inside the band.
-                    const extraPoints = lane.dots.length - deuceIndex;
-                    out.push(`<text x="${deuceX + 6}" y="${zoneTop + zoneHeight - 5}" `
-                        + `font-size="9" fill="rgba(${MU_EXTRA},0.7)" ${halo}>${extraPoints} pts · `
-                        + `${this.formatDuration(lane.duration_seconds - lane.dots[deuceIndex].t_seconds)}</text>`);
-                }
-
-                out.push(`<line x1="${MU_PAD_L}" y1="${mid}" x2="${endX}" y2="${mid}" `
-                    + `stroke="${MU_GRID}" stroke-width="2"></line>`);
-
-                // Trajectory through the dots. Without it the lane reads as scattered
-                // marks; with it the shape of the game is legible at a glance.
-                const path = lane.dots
-                    .map((dot) => `${x(dot.t_seconds).toFixed(1)},${(mid - this.marginOffset(dot.margin)).toFixed(1)}`)
-                    .join(' ');
-                out.push(`<polyline points="${path}" fill="none" `
-                    + `stroke="rgba(245,236,214,0.24)" stroke-width="2" stroke-linejoin="round"></polyline>`);
-
-                const date = lane.played_at ? new Date(lane.played_at) : null;
-                const label = date
-                    ? date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-                    : '—';
-                out.push(`<text x="${MU_PAD_L - 14}" y="${mid + 5}" text-anchor="end" `
-                    + `font-size="13" fill="${MU_INK}">${this.escape(label)}</text>`);
-
-                lane.dots.forEach((dot) => {
-                    out.push(this.dotMarkup(lane, dot, x(dot.t_seconds), mid - this.marginOffset(dot.margin)));
-                });
-
-                out.push(this.laneResultMarkup(lane, mid));
-                return out.join('');
-            },
-
-            dotMarkup(lane, dot, cx, cy) {
-                const color = MU_COLOR[dot.scorer];
-                const radius = this.dotRadius(dot);
-                const tip = this.escape(this.tipText(lane, dot));
-                const out = [];
-
-                if (dot.clip_id) {
-                    out.push(`<circle cx="${cx}" cy="${cy}" r="${radius + 7}" fill="none" `
-                        + `stroke="${color}" stroke-opacity="0.4" stroke-width="1.5"></circle>`);
-                }
-
-                if (dot.is_final) {
-                    out.push(`<circle cx="${cx}" cy="${cy}" r="${radius + 2.5}" fill="none" `
-                        + `stroke="${MU_COLOR[lane.winner]}" stroke-width="2"></circle>`);
-                }
-
-                // Serve rides on its own outer ring rather than the dot's stroke: a
-                // dash pattern needs circumference to read as dashes and not spikes.
-                if (this.lens === 'serve') {
-                    const ringRadius = radius + (dot.is_final ? 6 : 5);
-                    const dash = dot.held_serve ? '' : ' stroke-dasharray="4 4"';
-                    out.push(`<circle cx="${cx}" cy="${cy}" r="${ringRadius}" fill="none" `
-                        + `stroke="${MU_COLOR[dot.server]}" stroke-opacity="0.9" `
-                        + `stroke-width="2"${dash}></circle>`);
-                }
-
-                let fill = color;
-                let stroke = MU_SURFACE;
-                // A surface-coloured ring keeps dots readable where fast rallies
-                // cluster them together on the time axis.
-                let strokeWidth = 2;
-
-                if (this.lens === 'earned' && dot.cause === 'opponent_error') {
-                    fill = MU_SURFACE;
-                    stroke = color;
-                    strokeWidth = 2.5;
-                }
-
-                const circle = `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="${fill}" `
-                    + `stroke="${stroke}" stroke-width="${strokeWidth}" data-tip="${tip}"></circle>`;
-
-                out.push(dot.clip_id
-                    ? `<a href="/games/ping-pong/matches/${lane.match_id}">${circle}</a>`
-                    : circle);
-
-                return out.join('');
-            },
-
-            laneResultMarkup(lane, mid) {
-                const right = this.width - MU_PAD_R;
-                const winnerColor = MU_COLOR[lane.winner];
-                const elo = lane.elo_delta_a === null
-                    ? ''
-                    : ` · ${lane.elo_delta_a >= 0 ? '+' : ''}${lane.elo_delta_a}`;
-
-                return `<a href="/games/ping-pong/matches/${lane.match_id}">`
-                    + `<text x="${right + 18}" y="${mid - 1}" font-size="16" font-weight="700" `
-                    + `fill="${winnerColor}">${lane.score_a}–${lane.score_b}</text>`
-                    + `<text x="${right + 18}" y="${mid + 15}" font-size="11" fill="${MU_INK}">`
-                    + `${this.formatDuration(lane.duration_seconds)}${elo}</text>`
-                    + `</a>`;
-            },
-
-            axisMarkup(maxSeconds, plotWidth, y, x, withRule) {
-                const out = withRule
-                    ? [`<line x1="${MU_PAD_L}" y1="${y - 8}" x2="${MU_PAD_L + plotWidth}" y2="${y - 8}" `
-                        + `stroke="${MU_GRID}" stroke-width="1"></line>`]
-                    : [];
-
-                // Whole minutes while games are short, then coarser so labels never collide.
-                const step = maxSeconds > 1500 ? 300 : maxSeconds > 600 ? 120 : 60;
-                for (let t = step; t <= maxSeconds; t += step) {
-                    out.push(`<text x="${x(t)}" y="${y + 7}" text-anchor="middle" font-size="12" `
-                        + `fill="${MU_INK}">${t / 60}m</text>`);
-                    out.push(`<line x1="${x(t)}" y1="${y - 5}" x2="${x(t)}" y2="${y - 1}" `
-                        + `stroke="${MU_GRID}" stroke-width="1"></line>`);
-                }
-                out.push(`<text x="${MU_PAD_L}" y="${y + 7}" text-anchor="start" font-size="12" `
-                    + `fill="${MU_INK}">elapsed →</text>`);
-                return out.join('');
-            },
-
-            formatDuration(seconds) {
-                if (seconds === null || seconds === undefined) return '—';
-                const minutes = Math.floor(seconds / 60);
-                return `${minutes}:${String(seconds % 60).padStart(2, '0')}`;
-            },
-        };
-    }
+        /** A game's lead, point by point: above the line A ahead (red), below B (cyan). */
+        flowSvg(lane) {
+            const dots = lane.dots;
+            if (!dots.length) return '';
+            const W = 300;
+            const H = 38;
+            const mid = H / 2;
+            const scale = (mid - 3) / Math.max(4, ...dots.map(d => Math.abs(d.margin)));
+            const x = (i) => (dots.length === 1 ? W / 2 : 2 + (i / dots.length) * (W - 4));
+            const pts = [`${x(0).toFixed(1)},${mid}`, ...dots.map((d, i) => `${x(i + 1).toFixed(1)},${(mid - d.margin * scale).toFixed(1)}`)];
+            const area = `M${pts.join(' L')} L${x(dots.length).toFixed(1)},${mid} Z`;
+            const id = 'muf' + lane.match_id;
+            return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">`
+                + `<defs><clipPath id="${id}t"><rect x="0" y="0" width="${W}" height="${mid}"/></clipPath><clipPath id="${id}b"><rect x="0" y="${mid}" width="${W}" height="${mid}"/></clipPath></defs>`
+                + `<line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="rgba(245,236,214,0.15)" vector-effect="non-scaling-stroke"/>`
+                + `<path d="${area}" fill="rgba(255,90,74,0.55)" clip-path="url(#${id}t)"/>`
+                + `<path d="${area}" fill="rgba(62,200,255,0.5)" clip-path="url(#${id}b)"/>`
+                + `</svg>`;
+        },
+    };
+}
 </script>
 </div>
 @endsection

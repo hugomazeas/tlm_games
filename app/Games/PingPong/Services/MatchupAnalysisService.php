@@ -4,6 +4,7 @@ namespace App\Games\PingPong\Services;
 
 use App\Games\PingPong\Models\PingPongClip;
 use App\Games\PingPong\Models\PingPongMatch;
+use App\Games\PingPong\Models\PingPongRating;
 use App\Models\Player;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -72,10 +73,15 @@ class MatchupAnalysisService
             }
         }
 
+        $ratings = PingPongRating::where('mode', '1v1')
+            ->whereIn('player_id', [$playerA->id, $playerB->id])
+            ->pluck('elo_rating', 'player_id');
+
         return [
-            'player_a' => ['id' => $playerA->id, 'name' => $playerA->name],
-            'player_b' => ['id' => $playerB->id, 'name' => $playerB->name],
+            'player_a' => ['id' => $playerA->id, 'name' => $playerA->name, 'avatar_url' => $playerA->avatar_url, 'elo' => $ratings[$playerA->id] ?? null],
+            'player_b' => ['id' => $playerB->id, 'name' => $playerB->name, 'avatar_url' => $playerB->avatar_url, 'elo' => $ratings[$playerB->id] ?? null],
             'record' => $record,
+            'history' => $this->history($base, $playerA->id),
             'games_with_points' => $totalCharted,
             'window' => ['limit' => $limit, 'offset' => $offset, 'total' => $totalCharted],
             'lanes' => $lanes,
@@ -289,6 +295,34 @@ class MatchupAnalysisService
             'b_wins' => $matches->count() - $aWins,
             'games_total' => $matches->count(),
         ];
+    }
+
+    /**
+     * Every completed game between them, oldest first, scores from A's side: the record
+     * over time, charted or not.
+     *
+     * @param  Builder<PingPongMatch>  $base
+     * @return list<array{match_id: int, played_at: ?string, winner: string, score_a: int, score_b: int}>
+     */
+    public function history(Builder $base, int $playerAId): array
+    {
+        return (clone $base)
+            ->orderBy('ended_at')
+            ->orderBy('id')
+            ->get(['id', 'ended_at', 'winner_id', 'player_left_id', 'player_left_score', 'player_right_score'])
+            ->map(function (PingPongMatch $match) use ($playerAId) {
+                $aIsLeft = $match->player_left_id === $playerAId;
+
+                return [
+                    'match_id' => $match->id,
+                    'played_at' => $match->ended_at?->toIso8601String(),
+                    'winner' => $match->winner_id === $playerAId ? 'a' : 'b',
+                    'score_a' => $aIsLeft ? $match->player_left_score : $match->player_right_score,
+                    'score_b' => $aIsLeft ? $match->player_right_score : $match->player_left_score,
+                ];
+            })
+            ->values()
+            ->all();
     }
 
     private function eloDeltaFor(PingPongMatch $match, bool $aIsLeft): ?int
