@@ -3,161 +3,485 @@
 @section('title', 'Ping Pong Stats - Games Hub')
 @section('main-class', 'px-4 py-4')
 
+@php
+    $tz = $office['timezone'];
+    $day = fn (?string $iso, string $format = 'M j, Y') => $iso ? \Illuminate\Support\Carbon::parse($iso)->setTimezone($tz)->format($format) : '';
+    $clock = fn (int $seconds) => intdiv($seconds, 60).':'.str_pad((string) ($seconds % 60), 2, '0', STR_PAD_LEFT);
+    $totals = $office['totals'];
+    $records = $office['records'];
+    $hours = intdiv($totals['seconds'], 3600);
+@endphp
+
 @section('content')
 @include('games.ping-pong.partials.chrome', ['pageTitle' => 'Stats', 'pageBack' => '/games/ping-pong'])
 
-<div class="pph-stage relative rounded-3xl p-4 md:p-7 overflow-x-hidden" x-data="ppStats()" x-init="init()">
+<div class="pph-stage relative rounded-3xl p-4 md:p-7 overflow-x-hidden" x-data="ppStats(@js(['weeks' => $office['weeks'], 'heatmap' => $office['heatmap']]))" x-init="init()">
+<style>
+    .st { position: relative; color: #f5ecd6; }
+    .st [x-cloak] { display: none !important; }
+    .st .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+    .st .faint { color: rgba(245, 236, 214, 0.5); }
+    .st a { color: inherit; text-decoration: none; }
 
-    {{-- Hall of Fame — bragging-rights awards from point tags (1v1) --}}
-    <section class="pph-panel p-5 md:p-6 mb-5" x-show="awardsLoaded" x-cloak>
-        <div class="flex items-baseline justify-between flex-wrap gap-3 mb-4">
-            <div class="flex items-baseline gap-2.5">
-                <span class="pph-display text-[22px] tracking-[0.04em] uppercase text-[#f5ecd6]">Hall of Fame</span>
-                <span class="pph-mono text-[10px] tracking-[0.28em] uppercase text-[#f5ecd6]/45">Singles · tagged points</span>
+    /* Hero */
+    .st .hero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px 56px; align-items: end; }
+    .st .hero-k { font-size: 13px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(245, 236, 214, 0.5); }
+    .st .hero-n { font-family: 'Anton', sans-serif; font-size: clamp(110px, 15vw, 230px); line-height: 0.86; letter-spacing: -0.01em; margin-top: 10px; }
+    .st .hero-l { font-family: 'Anton', sans-serif; font-size: clamp(24px, 2.4vw, 36px); text-transform: uppercase; color: #ff5a4a; margin-top: 22px; }
+    .st .hero-side { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid rgba(245, 236, 214, 0.14); }
+    .st .hero-stat { padding: 18px 16px 4px 0; min-width: 0; }
+    .st .hero-stat + .hero-stat { padding-left: 18px; border-left: 1px solid rgba(245, 236, 214, 0.1); }
+    .st .hero-v { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: clamp(30px, 3.4vw, 52px); line-height: 1; }
+    .st .hero-sl { margin-top: 10px; font-size: 15px; font-weight: 600; }
+    .st .hero-ss { margin-top: 3px; font-size: 14px; color: rgba(245, 236, 214, 0.55); }
+    .st .season { display: inline-flex; align-items: center; gap: 10px; margin-top: 22px; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(255, 209, 102, 0.35); font-size: 15px; }
+    .st .season b { color: #ffd166; }
+
+    /* Sections */
+    .st .sec { margin-top: 64px; }
+    .st .sec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-bottom: 20px; }
+    .st .sec-title { font-family: 'Anton', sans-serif; font-size: 34px; line-height: 1; text-transform: uppercase; }
+    .st .sec-sub { font-size: 15px; color: rgba(245, 236, 214, 0.55); }
+    .st .sec-head .push { margin-left: auto; }
+    .st .two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 48px; }
+    .st .tip { position: absolute; pointer-events: none; z-index: 5; padding: 8px 10px; border-radius: 8px; background: #0a0f24; border: 1px solid rgba(245, 236, 214, 0.18); font-size: 13px; line-height: 1.5; white-space: nowrap; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5); }
+    .st .tip b { font-family: 'JetBrains Mono', monospace; }
+    .st .readout { margin-top: 12px; font-size: 14px; color: rgba(245, 236, 214, 0.6); min-height: 21px; }
+    .st .readout b { color: #f5ecd6; font-family: 'JetBrains Mono', monospace; }
+
+    /* Rhythm */
+    .st .weeks { position: relative; }
+    .st .weeks svg { display: block; overflow: visible; }
+    .st .heat { display: grid; gap: 3px; }
+    .st .heat-cell { aspect-ratio: 1; border-radius: 3px; min-width: 0; }
+    .st .heat-cell:hover { outline: 2px solid #f5ecd6; outline-offset: 1px; }
+    .st .heat-day { font-size: 12px; color: rgba(245, 236, 214, 0.5); align-self: center; }
+    .st .heat-hour { font-size: 11px; color: rgba(245, 236, 214, 0.45); font-family: 'JetBrains Mono', monospace; }
+    .st .heat-scale { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: rgba(245, 236, 214, 0.5); }
+    .st .heat-scale i { display: block; width: 14px; height: 14px; border-radius: 3px; }
+
+    /* Hall of fame */
+    .st .seg { display: inline-flex; border-radius: 999px; border: 1px solid rgba(245, 236, 214, 0.18); padding: 3px; }
+    .st .seg button { padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 600; color: rgba(245, 236, 214, 0.55); }
+    .st .seg button.on { background: rgba(245, 236, 214, 0.12); color: #f5ecd6; }
+    .st .awards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid rgba(245, 236, 214, 0.14); }
+    .st .award { display: block; padding: 20px 20px 20px 0; border-bottom: 1px solid rgba(245, 236, 214, 0.1); min-width: 0; }
+    .st .award:not(:nth-child(3n+1)) { padding-left: 20px; border-left: 1px solid rgba(245, 236, 214, 0.1); }
+    .st .award:hover .award-who { text-decoration: underline; text-underline-offset: 4px; }
+    .st .award-t { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(245, 236, 214, 0.6); }
+    .st .award-t span:first-child { font-size: 22px; letter-spacing: 0; }
+    .st .award-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+    .st .award-who { font-family: 'Anton', sans-serif; font-size: 30px; line-height: 1; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .st .award-v { margin-left: auto; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 20px; color: #3ec8ff; white-space: nowrap; }
+    .st .award-s { margin-top: 8px; font-size: 14px; color: rgba(245, 236, 214, 0.55); }
+    .st .award-f { margin-top: 2px; font-size: 13px; color: rgba(245, 236, 214, 0.38); }
+
+    /* Records */
+    .st .records { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    .st .record { display: block; padding: 18px; border-radius: 14px; background: rgba(245, 236, 214, 0.035); border: 1px solid rgba(245, 236, 214, 0.1); min-width: 0; transition: border-color 0.15s, background 0.15s; }
+    .st a.record:hover { border-color: rgba(245, 236, 214, 0.35); background: rgba(245, 236, 214, 0.06); }
+    .st .record-l { font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(245, 236, 214, 0.55); }
+    .st .record-v { font-family: 'Anton', sans-serif; font-size: clamp(44px, 4.4vw, 64px); line-height: 1; margin-top: 12px; }
+    .st .record-u { font-family: 'Bricolage Grotesque', sans-serif; font-size: 18px; color: rgba(245, 236, 214, 0.55); margin-left: 6px; }
+    .st .record-who { margin-top: 10px; font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .st .record-d { margin-top: 3px; font-size: 14px; color: rgba(245, 236, 214, 0.5); }
+
+    /* The race */
+    .st .race { position: relative; }
+    .st .race svg { display: block; overflow: visible; }
+    .st .race-names { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .st .race-name { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px; border-radius: 999px; border: 1px solid rgba(245, 236, 214, 0.15); font-size: 14px; font-weight: 600; cursor: pointer; }
+    .st .race-name.on { border-color: #ffd166; background: rgba(255, 209, 102, 0.1); }
+    .st .race-name b { font-family: 'JetBrains Mono', monospace; color: rgba(245, 236, 214, 0.6); }
+
+    /* The ladder */
+    .st .ladder { position: relative; }
+    .st .ladder-dot { position: absolute; transform: translate(-50%, -50%); display: block; border-radius: 999px; transition: transform 0.12s; }
+    .st .ladder-dot:hover { transform: translate(-50%, -50%) scale(1.25); z-index: 3; }
+    .st .ladder-dot .player-avatar { width: 34px; height: 34px; font-size: 12px; }
+    .st .ladder-axis { position: absolute; left: 0; right: 0; height: 1px; background: rgba(245, 236, 214, 0.25); }
+    .st .ladder-tick { position: absolute; transform: translateX(-50%); font-size: 12px; font-family: 'JetBrains Mono', monospace; color: rgba(245, 236, 214, 0.45); }
+    .st .ladder-tick::before { content: ''; position: absolute; left: 50%; top: -9px; width: 1px; height: 6px; background: rgba(245, 236, 214, 0.3); }
+
+    /* Seasons */
+    .st .seasons { border-top: 1px solid rgba(245, 236, 214, 0.14); }
+    .st .season-row { display: grid; grid-template-columns: 220px repeat(3, minmax(0, 1fr)) 20px; gap: 16px; align-items: center; padding: 16px 0; border-bottom: 1px solid rgba(245, 236, 214, 0.1); }
+    .st a.season-row:hover { background: rgba(245, 236, 214, 0.03); }
+    .st .season-name { font-family: 'Anton', sans-serif; font-size: 26px; text-transform: uppercase; line-height: 1; }
+    .st .season-dates { margin-top: 6px; font-size: 13px; color: rgba(245, 236, 214, 0.5); }
+    .st .podium { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .st .podium-rank { font-family: 'Anton', sans-serif; font-size: 22px; width: 18px; text-align: center; flex: none; }
+    .st .podium-name { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .st .podium-elo { font-family: 'JetBrains Mono', monospace; font-size: 13px; color: rgba(245, 236, 214, 0.5); }
+
+    @media (max-width: 1023px) {
+        .st .two { grid-template-columns: 1fr; gap: 48px; }
+        .st .records { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .st .awards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .st .award:not(:nth-child(3n+1)) { padding-left: 0; border-left: 0; }
+        .st .award:nth-child(2n) { padding-left: 20px; border-left: 1px solid rgba(245, 236, 214, 0.1); }
+    }
+    @media (max-width: 767px) {
+        .st .hero { grid-template-columns: 1fr; }
+        .st .hero-side { grid-template-columns: 1fr 1fr 1fr; }
+        .st .hero-stat { padding-right: 8px; }
+        .st .hero-stat + .hero-stat { padding-left: 10px; }
+        .st .hero-sl { font-size: 13px; }
+        .st .hero-ss { display: none; }
+        .st .sec { margin-top: 52px; }
+        .st .sec-title { font-size: 28px; }
+        .st .records { gap: 10px; }
+        .st .record { padding: 14px; }
+        .st .record-who { font-size: 14px; }
+        .st .awards { grid-template-columns: 1fr; }
+        .st .award:nth-child(n) { padding-left: 0; border-left: 0; }
+        .st .season-row { grid-template-columns: minmax(0, 1fr) 20px; gap: 10px; }
+        .st .season-row .podium { grid-column: 1; }
+        .st .season-row .season-go { grid-column: 2; grid-row: 1; }
+    }
+</style>
+
+<div class="st">
+    {{-- ===== The office in numbers ===== --}}
+    <div class="hero">
+        <div>
+            <div class="hero-k">{{ $totals['since'] ? 'Since '.$day($totals['since'], 'F Y') : 'The office' }}</div>
+            <div class="hero-n" data-total-games>{{ number_format($totals['games']) }}</div>
+            <div class="hero-l">{{ $totals['games'] === 1 ? 'game played' : 'games played' }}</div>
+        </div>
+        <div>
+            <div class="hero-side">
+                <div class="hero-stat">
+                    <div class="hero-v">{{ number_format($totals['points']) }}</div>
+                    <div class="hero-sl">Points</div>
+                    <div class="hero-ss">{{ $totals['games'] ? round($totals['points'] / $totals['games'], 1).' a game' : '—' }}</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-v">{{ number_format($hours) }}<span class="faint" style="font-size:0.5em">h</span></div>
+                    <div class="hero-sl">At the table</div>
+                    <div class="hero-ss">Timed games only</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-v">{{ $totals['players'] }}</div>
+                    <div class="hero-sl">Players</div>
+                    <div class="hero-ss">Played at least once</div>
+                </div>
             </div>
-            <div class="inline-flex rounded-full border border-[#f5ecd6]/15 bg-[#f5ecd6]/[0.03] p-0.5">
-                <template x-for="opt in [{k:'month',l:'This month'},{k:'all',l:'All-time'}]" :key="opt.k">
-                    <button type="button"
-                            @click="setAwardsWindow(opt.k)"
-                            class="pph-mono text-[10px] tracking-[0.16em] uppercase px-3 py-1.5 rounded-full transition"
-                            :class="awardsWindow === opt.k ? 'bg-[#f5ecd6]/[0.12] text-[#f5ecd6]' : 'text-[#f5ecd6]/45 hover:text-[#f5ecd6]/70'"
-                            x-text="opt.l"></button>
+            @if ($office['season'])
+                <div class="season"><b>{{ $office['season']['name'] }}</b><span>{{ number_format($office['season']['games']) }} games since {{ $day($office['season']['started_at'], 'M j') }}</span></div>
+            @endif
+        </div>
+    </div>
+
+    {{-- ===== Rhythm ===== --}}
+    <section class="sec two">
+        <div>
+            <div class="sec-head">
+                <h2 class="sec-title">Every week</h2>
+                <span class="sec-sub">Games played, the last {{ count($office['weeks']) }} weeks</span>
+            </div>
+            <div class="weeks" x-ref="weeks" @mousemove="hoverWeek($event)" @mouseleave="weekIndex = null">
+                <div x-html="weeksSvg()"></div>
+            </div>
+            <div class="readout">
+                <template x-if="weekIndex !== null">
+                    <span>Week of <span x-text="weekLabel(weeks[weekIndex].week_start)"></span>: <b x-text="weeks[weekIndex].games"></b> games<span x-show="weekIndex === weeks.length - 1"> so far</span></span>
+                </template>
+                <template x-if="weekIndex === null">
+                    <span>Busiest: week of <span x-text="weekLabel(busiestWeek().week_start)"></span>, <b x-text="busiestWeek().games"></b> games · average <b x-text="weeklyAverage()"></b> a week</span>
                 </template>
             </div>
         </div>
-
-        <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
-            <template x-for="a in awards" :key="a.key">
-                <a :href="'/games/ping-pong/awards/' + a.key + '?window=' + awardsWindow"
-                   class="flex flex-col gap-1.5 px-4 py-3.5 rounded-[12px] border no-underline transition group"
-                   :class="a.holder_player_id
-                       ? 'border-[#f5ecd6]/15 bg-[#f5ecd6]/[0.03] hover:bg-[#f5ecd6]/[0.06] hover:border-[#f5ecd6]/30'
-                       : 'border-dashed border-[#f5ecd6]/12 bg-transparent hover:border-[#f5ecd6]/25'">
-                    <div class="flex items-center gap-2">
-                        <span class="text-[20px] leading-none" x-text="a.emoji"></span>
-                        <span class="pph-mono text-[10px] font-bold tracking-[0.16em] uppercase text-[#f5ecd6]/60" x-text="a.title"></span>
-                        <span class="ml-auto text-[#3ec8ff]/0 group-hover:text-[#3ec8ff]/70 transition text-sm">›</span>
+        <div>
+            <div class="sec-head">
+                <h2 class="sec-title">When we play</h2>
+                <span class="sec-sub">Games started, by day and hour · last 6 months</span>
+            </div>
+            <div class="heat" :style="`grid-template-columns: 34px repeat(${heatHours().length}, minmax(0, 1fr))`">
+                <template x-for="(row, d) in heatRows()" :key="d">
+                    <div style="display:contents">
+                        <span class="heat-day" x-text="row.label"></span>
+                        <template x-for="h in heatHours()" :key="h">
+                            <span class="heat-cell" :style="`background:${heatColor(row.counts[h])}`"
+                                  @mouseenter="heatHover = { day: row.name, hour: h, games: row.counts[h] }" @mouseleave="heatHover = null"></span>
+                        </template>
                     </div>
+                </template>
+                <span></span>
+                <template x-for="h in heatHours()" :key="'h' + h">
+                    <span class="heat-hour" x-text="h % 3 === 0 ? h + 'h' : ''"></span>
+                </template>
+            </div>
+            <div class="readout">
+                <template x-if="heatHover">
+                    <span><span x-text="heatHover.day"></span>, <span x-text="heatHover.hour + ':00–' + (heatHover.hour + 1) + ':00'"></span>: <b x-text="heatHover.games"></b> games</span>
+                </template>
+                <template x-if="!heatHover && peakSlot()">
+                    <span>Rush hour: <span x-text="peakSlot().day + 's, ' + peakSlot().hour + ':00'"></span> · <b x-text="peakSlot().games"></b> games</span>
+                </template>
+            </div>
+        </div>
+    </section>
 
-                    {{-- Claimed --}}
-                    <template x-if="a.holder_player_id">
-                        <div>
-                            <div class="flex items-baseline gap-2 mt-0.5">
-                                <span class="font-semibold text-[15px] text-[#f5ecd6] truncate" x-text="a.holder_name"></span>
-                                <span class="pph-mono font-bold text-[13px] text-[#3ec8ff] tabular-nums shrink-0" x-text="a.value_label"></span>
-                            </div>
-                            <div class="pph-mono text-[10px] tracking-[0.06em] text-[#f5ecd6]/35 mt-1"
-                                 x-show="a.runner_up_name"
-                                 x-text="'chased by ' + a.runner_up_name + ' · ' + a.runner_up_value_label"></div>
-                        </div>
-                    </template>
+    {{-- ===== Records ===== --}}
+    <section class="sec">
+        <div class="sec-head">
+            <h2 class="sec-title">Records</h2>
+            <span class="sec-sub">All time · free play doesn't count</span>
+        </div>
+        <div class="records">
+            @if ($r = $records['longest_streak'])
+                <a class="record" href="/games/ping-pong/players/{{ $r['player_id'] }}">
+                    <div class="record-l">Win streak</div>
+                    <div class="record-v" style="color:#ffd166">{{ $r['length'] }}<span class="record-u">in a row</span></div>
+                    <div class="record-who">{{ $r['player'] }}</div>
+                    <div class="record-d">Singles · {{ $day($r['date']) }}</div>
+                </a>
+            @endif
+            @if ($r = $records['highest_elo'])
+                <a class="record" href="/games/ping-pong/matches/{{ $r['match_id'] }}">
+                    <div class="record-l">Peak ELO</div>
+                    <div class="record-v">{{ $r['elo'] }}</div>
+                    <div class="record-who">{{ $r['player'] }}</div>
+                    <div class="record-d">{{ $day($r['date']) }}</div>
+                </a>
+            @endif
+            @if ($r = $records['biggest_upset'])
+                <a class="record" href="/games/ping-pong/matches/{{ $r['match_id'] }}">
+                    <div class="record-l">Biggest upset</div>
+                    <div class="record-v" style="color:#3ec8ff">{{ $r['gap'] }}<span class="record-u">ELO below</span></div>
+                    <div class="record-who">{{ $r['winner'] }} won {{ $r['score'] }}</div>
+                    <div class="record-d">{{ $r['left'] }} vs {{ $r['right'] }} · {{ $day($r['date']) }}</div>
+                </a>
+            @endif
+            @if ($r = $records['biggest_comeback'])
+                <a class="record" href="/games/ping-pong/matches/{{ $r['match_id'] }}">
+                    <div class="record-l">Comeback</div>
+                    <div class="record-v" style="color:#9be7c4">{{ $r['deficit'] }}<span class="record-u">points down</span></div>
+                    <div class="record-who">{{ $r['winner'] }} won {{ $r['score'] }}</div>
+                    <div class="record-d">{{ $r['left'] }} vs {{ $r['right'] }} · {{ $day($r['date']) }}</div>
+                </a>
+            @endif
+            @if ($r = $records['longest_game'])
+                <a class="record" href="/games/ping-pong/matches/{{ $r['match_id'] }}">
+                    <div class="record-l">Longest game</div>
+                    <div class="record-v">{{ $clock($r['seconds']) }}</div>
+                    <div class="record-who">{{ $r['left'] }} vs {{ $r['right'] }}</div>
+                    <div class="record-d">{{ $r['score'] }} · {{ $day($r['date']) }}</div>
+                </a>
+            @endif
+            @if ($r = $records['most_points'])
+                <a class="record" href="/games/ping-pong/matches/{{ $r['match_id'] }}">
+                    <div class="record-l">Most points</div>
+                    <div class="record-v" style="color:#ff5a4a">{{ $r['score'] }}</div>
+                    <div class="record-who">{{ $r['left'] }} vs {{ $r['right'] }}</div>
+                    <div class="record-d">{{ $r['points'] }} points · {{ $day($r['date']) }}</div>
+                </a>
+            @endif
+            @if ($r = $records['busiest_day'])
+                <div class="record">
+                    <div class="record-l">Busiest day</div>
+                    <div class="record-v">{{ $r['games'] }}<span class="record-u">games</span></div>
+                    <div class="record-who">{{ \Illuminate\Support\Carbon::parse($r['date'])->format('l') }}</div>
+                    <div class="record-d">{{ \Illuminate\Support\Carbon::parse($r['date'])->format('M j, Y') }}</div>
+                </div>
+            @endif
+            @if ($totals['games'] > 0)
+                <div class="record">
+                    <div class="record-l">Average game</div>
+                    <div class="record-v">{{ $totals['timed_games'] ? $clock((int) round($totals['seconds'] / $totals['timed_games'])) : '—' }}</div>
+                    <div class="record-who">{{ round($totals['points'] / $totals['games'], 1) }} points</div>
+                    <div class="record-d">{{ $totals['timed_games'] ? 'Over '.number_format($totals['timed_games']).' timed games' : 'No timed games yet' }}</div>
+                </div>
+            @endif
+        </div>
+        @if ($totals['games'] === 0)
+            <p class="faint" style="padding:30px 0">No games yet: records start with the first one.</p>
+        @endif
+    </section>
 
-                    {{-- Unclaimed --}}
-                    <template x-if="!a.holder_player_id">
-                        <div class="font-semibold text-[15px] text-[#f5ecd6]/35 mt-0.5">Unclaimed</div>
-                    </template>
-
-                    {{-- Compute transparency: how this award is calculated --}}
-                    <div class="pph-mono text-[10px] tracking-[0.04em] text-[#f5ecd6]/30 mt-1 leading-snug" x-text="a.formula"></div>
+    {{-- ===== Hall of Fame ===== --}}
+    <section class="sec" x-show="awards.length > 0" x-cloak>
+        <div class="sec-head">
+            <h2 class="sec-title">Hall of Fame</h2>
+            <span class="sec-sub">Singles, from the tagged points</span>
+            <div class="seg push">
+                <button type="button" :class="awardsWindow === 'month' && 'on'" @click="setAwardsWindow('month')">This month</button>
+                <button type="button" :class="awardsWindow === 'all' && 'on'" @click="setAwardsWindow('all')">All time</button>
+            </div>
+        </div>
+        <div class="awards">
+            <template x-for="a in awards" :key="a.key">
+                <a class="award" :href="'/games/ping-pong/awards/' + a.key + '?window=' + awardsWindow">
+                    <div class="award-t"><span x-text="a.emoji"></span><span x-text="a.title"></span></div>
+                    <div class="award-row">
+                        <template x-if="a.holder_player_id">
+                            <x-player-avatar-js name="a.holder_name" url="avatarOf(a.holder_player_id)" size="md" />
+                        </template>
+                        <span class="award-who" :class="!a.holder_player_id && 'faint'" x-text="a.holder_name || 'Unclaimed'"></span>
+                        <span class="award-v" x-show="a.holder_player_id" x-text="a.value_label"></span>
+                    </div>
+                    <div class="award-s" x-text="a.runner_up_name ? 'Chased by ' + a.runner_up_name + ' · ' + a.runner_up_value_label : a.blurb"></div>
+                    <div class="award-f" x-text="a.formula"></div>
                 </a>
             </template>
         </div>
     </section>
 
-    {{-- ELO Over Time — every leaderboard player's rating history overlaid --}}
-    <section class="pph-panel p-5 md:p-6 mb-5" x-show="eloSeries.length > 0" x-cloak>
-        <div class="flex items-baseline gap-2.5 mb-4">
-            <span class="pph-display text-[22px] tracking-[0.04em] uppercase text-[#f5ecd6]">ELO Over Time</span>
-            <span class="pph-mono text-[10px] tracking-[0.28em] uppercase text-[#f5ecd6]/45">Singles · leaderboard</span>
+    {{-- ===== The race ===== --}}
+    <section class="sec" x-show="race.series.length > 0" x-cloak>
+        <div class="sec-head">
+            <h2 class="sec-title">The race</h2>
+            <span class="sec-sub">This season's top {{ 8 }}, ELO at the end of each day</span>
         </div>
-        <div class="relative overflow-visible">
-            <canvas id="eloOverlayCanvas" style="width: 100%; height: 560px;"></canvas>
-        </div>
-    </section>
-
-    {{-- Recent games --}}
-    <section class="pph-panel p-5 md:p-6 mb-5" x-show="recentGamesLoaded">
-        <div class="flex items-baseline gap-2.5 mb-4">
-            <span class="pph-display text-[22px] tracking-[0.04em] uppercase text-[#f5ecd6]">Recent</span>
-            <span class="pph-mono text-[10px] tracking-[0.28em] uppercase text-[#f5ecd6]/45">Completed matches</span>
-        </div>
-        <p class="pph-mono text-[12px] tracking-[0.14em] uppercase text-[#f5ecd6]/45" x-show="recentGames.length === 0">No completed matches yet.</p>
-        <div class="max-h-[min(70vh,720px)] overflow-y-auto" x-show="recentGames.length > 0">
-            <div class="flex flex-col gap-2">
-                <template x-for="g in recentGames" :key="g.id">
-                    <a class="flex items-center flex-wrap gap-x-3.5 gap-y-2.5 px-4 py-3 rounded-[10px] border border-[#f5ecd6]/15 bg-[#f5ecd6]/[0.03] no-underline text-[#f5ecd6]/82 transition hover:bg-[#f5ecd6]/[0.06] hover:border-[#f5ecd6]/30"
-                       :href="'/games/ping-pong/matches/' + g.id">
-                        <span class="pph-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#f5ecd6]/55 bg-[#f5ecd6]/[0.06] px-2 py-0.5 rounded-md shrink-0" x-text="g.mode === '2v2' ? '2v2' : '1v1'"></span>
-                        <div class="flex items-center flex-wrap gap-x-3 gap-y-1 flex-1 min-w-0 font-semibold text-sm">
-                            <span :class="g.left_won ? 'text-[#9be7c4]' : 'text-[#ff5a4a]/70'" x-text="g.left_label"></span>
-                            <span class="pph-mono font-bold text-[15px] text-[#f5ecd6] tracking-tight tabular-nums" x-text="g.player_left_score + ' · ' + g.player_right_score"></span>
-                            <span :class="g.left_won ? 'text-[#ff5a4a]/70' : 'text-[#9be7c4]'" x-text="g.right_label"></span>
-                            <span x-show="g.free_play" class="pph-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#ffd166] bg-[#ffd166]/15 border border-[#ffd166]/40 px-2 py-0.5 rounded-md shrink-0">Free play</span>
-                            <span x-show="g.logged" title="Final score typed in after the game" class="pph-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#f5ecd6]/60 bg-[#f5ecd6]/[0.06] border border-[#f5ecd6]/20 px-2 py-0.5 rounded-md shrink-0">Logged</span>
+        <div class="race" x-ref="race" @mousemove="hoverRace($event)" @mouseleave="raceIndex = null">
+            <div x-html="raceSvg()"></div>
+            <template x-if="raceIndex !== null">
+                <div class="tip" :style="raceTipStyle()">
+                    <div class="faint" x-text="dayLabel(race.dates[raceIndex])"></div>
+                    <template x-for="row in raceDay(raceIndex)" :key="row.player_id">
+                        <div style="display:flex;gap:14px;justify-content:space-between" :style="row.player_id === raceFocus && 'color:#ffd166'">
+                            <span x-text="row.player_name"></span><b x-text="row.value"></b>
                         </div>
-                        <span class="ml-auto pph-mono text-[11px] tracking-[0.06em] text-[#f5ecd6]/45 shrink-0" x-text="g.ended_at_human"></span>
-                        <span class="text-[#3ec8ff]/70 text-lg shrink-0">›</span>
-                    </a>
-                </template>
-            </div>
+                    </template>
+                </div>
+            </template>
+        </div>
+        <div class="race-names">
+            <template x-for="s in race.series" :key="s.player_id">
+                <span class="race-name" :class="raceFocus === s.player_id && 'on'"
+                      @mouseenter="raceFocus = s.player_id" @click="raceFocus = raceFocus === s.player_id ? null : s.player_id">
+                    <x-player-avatar-js name="s.player_name" url="avatarOf(s.player_id)" size="sm" />
+                    <span x-text="s.player_name"></span><b x-text="s.elo_rating"></b>
+                </span>
+            </template>
         </div>
     </section>
 
-    {{-- ELO Distribution Chart --}}
-    <section class="pph-panel p-5 md:p-6" x-show="leaderboard.length > 0">
-        <div class="flex items-baseline gap-2.5 mb-4">
-            <span class="pph-display text-[22px] tracking-[0.04em] uppercase text-[#f5ecd6]">ELO Distribution</span>
-            <span class="pph-mono text-[10px] tracking-[0.28em] uppercase text-[#f5ecd6]/45">Singles · live</span>
+    {{-- ===== The ladder ===== --}}
+    <section class="sec" x-show="ladder.length > 0" x-cloak>
+        <div class="sec-head">
+            <h2 class="sec-title">The ladder</h2>
+            <span class="sec-sub">Everyone on the leaderboard, by ELO</span>
         </div>
-        <div class="relative overflow-visible">
-            <canvas id="eloDistCanvas" style="width: 100%; height: 500px;"></canvas>
+        <div class="ladder" x-ref="ladder" :style="`height:${ladderLayout().height}px`">
+            <div class="ladder-axis" :style="`top:${ladderLayout().axis}px`"></div>
+            <template x-for="t in ladderLayout().ticks" :key="t.elo">
+                <span class="ladder-tick" :style="`left:${t.x}px;top:${ladderLayout().axis + 12}px`" x-text="t.elo"></span>
+            </template>
+            <template x-for="p in ladderLayout().dots" :key="p.player_id">
+                <a class="ladder-dot" :href="'/games/ping-pong/players/' + p.player_id" :style="`left:${p.x}px;top:${p.y}px`"
+                   @mouseenter="ladderHover = p" @mouseleave="ladderHover = null" :aria-label="p.player_name + ' ' + p.elo_rating">
+                    <x-player-avatar-js name="p.player_name" url="p.avatar_url" size="md" />
+                </a>
+            </template>
+        </div>
+        <div class="readout">
+            <template x-if="ladderHover">
+                <span><span x-text="'#' + ladderHover.rank + ' ' + ladderHover.player_name"></span> · <b x-text="ladderHover.elo_rating"></b></span>
+            </template>
+            <template x-if="!ladderHover">
+                <span><b x-text="ladder.length"></b> players · <b x-text="ladderSpread()"></b> ELO between first and last</span>
+            </template>
         </div>
     </section>
+
+    {{-- ===== Seasons ===== --}}
+    @if (count($office['seasons']))
+        <section class="sec">
+            <div class="sec-head">
+                <h2 class="sec-title">Past seasons</h2>
+                <span class="sec-sub">Each one's final singles podium</span>
+            </div>
+            <div class="seasons">
+                @foreach ($office['seasons'] as $season)
+                    <a class="season-row" href="/games/ping-pong/seasons/{{ $season['id'] }}">
+                        <div>
+                            <div class="season-name">{{ $season['name'] }}</div>
+                            <div class="season-dates">{{ $day($season['started_at'], 'M j') }} – {{ $day($season['ended_at']) }} · {{ $season['players'] }} ranked</div>
+                        </div>
+                        @foreach ($season['podium'] as $standing)
+                            <div class="podium">
+                                <span class="podium-rank" style="color:{{ ['#ffd166', '#d9dde6', '#e0a370'][$standing['rank'] - 1] ?? '#f5ecd6' }}">{{ $standing['rank'] }}</span>
+                                <x-player-avatar :name="$standing['player']" :url="$standing['avatar_url']" size="md" />
+                                <div class="min-w-0">
+                                    <div class="podium-name">{{ $standing['player'] }}</div>
+                                    <div class="podium-elo">{{ $standing['elo'] }}</div>
+                                </div>
+                            </div>
+                        @endforeach
+                        @for ($i = count($season['podium']); $i < 3; $i++)
+                            <div class="hidden md:block"></div>
+                        @endfor
+                        <span class="season-go faint">→</span>
+                    </a>
+                @endforeach
+            </div>
+        </section>
+    @endif
 </div>
 
 <script>
-function ppStats() {
+function ppStats(office) {
     return {
         API: '/games/ping-pong/api',
-        leaderboard: [],
-        eloSeries: [],
-        recentGames: [],
-        recentGamesLoaded: false,
+        weeks: office.weeks,
+        heatmap: office.heatmap,
+        weekIndex: null,
+        heatHover: null,
         awards: [],
         awardsWindow: 'month',
-        awardsLoaded: false,
+        avatars: {},
+        race: { dates: [], series: [] },
+        raceIndex: null,
+        raceFocus: null,
+        ladder: [],
+        ladderHover: null,
+        width: { weeks: 600, race: 900, ladder: 900 },
+        RACE_H: 320,
+        RACE_PAD_L: 46,
+        RACE_PAD_R: 120,
 
         async init() {
+            this.measure();
+            window.addEventListener('resize', () => this.measure());
             this.loadAwards();
-            const [lbRes, recentRes] = await Promise.all([
-                fetch(`${this.API}/leaderboard?mode=1v1`),
-                fetch(`${this.API}/matches/recent`),
+            const [board, race] = await Promise.all([
+                fetch(`${this.API}/leaderboard?mode=1v1`).then(r => r.json()).catch(() => []),
+                fetch(`${this.API}/elo-history/top?mode=1v1&limit=8`).then(r => r.json()).catch(() => null),
             ]);
-            this.leaderboard = await lbRes.json();
-            this.recentGames = await recentRes.json();
-            this.recentGamesLoaded = true;
-            this.$nextTick(() => this.renderEloDistribution());
-            this.loadEloSeries();
+            this.ladder = (board || []).map((p, i) => ({ ...p, rank: i + 1 }));
+            this.avatars = Object.fromEntries(this.ladder.map(p => [p.player_id, p.avatar_url]));
+            if (race?.series) this.race = race;
+            this.$nextTick(() => this.measure());
         },
 
-        async loadEloSeries() {
-            const series = await Promise.all(
-                this.leaderboard.map(e =>
-                    fetch(`${this.API}/players/${e.player_id}/elo-history?mode=1v1`)
-                        .then(r => r.json())
-                        .then(d => ({ id: e.player_id, name: e.player_name, history: d.history || [] }))
-                        .catch(() => ({ id: e.player_id, name: e.player_name, history: [] }))
-                )
-            );
-            this.eloSeries = series.filter(s => s.history.length > 0);
-            this.$nextTick(() => this.renderEloOverlay());
+        measure() {
+            for (const key of ['weeks', 'race', 'ladder']) {
+                const el = this.$refs[key];
+                if (el && el.clientWidth) this.width[key] = el.clientWidth;
+            }
+        },
+
+        avatarOf(id) {
+            return this.avatars[id] ?? null;
+        },
+
+        dayLabel(date) {
+            return new Date(date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+        },
+
+        weekLabel(date) {
+            return new Date(date + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
         },
 
         async loadAwards() {
-            const res = await fetch(`${this.API}/awards?window=${this.awardsWindow}`);
-            const data = await res.json();
-            this.awards = data.awards || [];
-            this.awardsLoaded = true;
+            try {
+                const res = await fetch(`${this.API}/awards?window=${this.awardsWindow}`);
+                this.awards = (await res.json()).awards || [];
+            } catch (e) {
+                this.awards = [];
+            }
         },
 
         setAwardsWindow(w) {
@@ -166,428 +490,226 @@ function ppStats() {
             this.loadAwards();
         },
 
-        renderEloDistribution() {
-            const canvas = document.getElementById('eloDistCanvas');
-            if (!canvas || !this.leaderboard.length) return;
+        // ---- Every week ----
+        WEEKS_H: 180,
 
-            const dpr = window.devicePixelRatio || 1;
-            const rect = canvas.getBoundingClientRect();
-            canvas.width = rect.width * dpr;
-            canvas.height = rect.height * dpr;
-            const ctx = canvas.getContext('2d');
-            ctx.scale(dpr, dpr);
-            const W = rect.width;
-            const H = rect.height;
-
-            const players = this.leaderboard.map(e => ({
-                name: e.player_name, elo: e.elo_rating, id: e.player_id,
-                streak: e.win_streak > 0 ? e.win_streak : -(e.losing_streak || 0)
-            }));
-            const elos = players.map(p => p.elo);
-            const streaks = players.map(p => p.streak);
-            const minElo = Math.min(...elos);
-            const maxElo = Math.max(...elos);
-            const eloRange = maxElo - minElo || 100;
-            const maxStreak = Math.max(1, Math.max(...streaks));
-            const minStreak = Math.min(-1, Math.min(...streaks));
-
-            const padL = 50;
-            const padR = 36;
-            const padTop = 14;
-            const padBot = 24;
-            const dotR = 14;
-            const nameLabelOffsetY = dotR + 4;
-
-            const chartL = padL;
-            const chartR = W - padR;
-            const chartT = padTop;
-            const chartB = H - padBot;
-            const chartH = chartB - chartT;
-            const chartW = chartR - chartL;
-
-            const totalStreakRange = maxStreak - minStreak;
-            const zeroY = chartT + (maxStreak / totalStreakRange) * chartH;
-
-            ctx.clearRect(0, 0, W, H);
-
-            // Horizontal grid lines for streak values
-            ctx.font = '500 20px "Outfit", system-ui, sans-serif';
-            ctx.textBaseline = 'middle';
-            ctx.textAlign = 'right';
-            for (let v = minStreak; v <= maxStreak; v++) {
-                const y = chartT + ((maxStreak - v) / totalStreakRange) * chartH;
-                ctx.strokeStyle = v === 0 ? 'rgba(59,130,246,0.2)' : 'rgba(148,163,184,0.06)';
-                ctx.lineWidth = v === 0 ? 1 : 0.5;
-                ctx.beginPath();
-                ctx.moveTo(chartL, y);
-                ctx.lineTo(chartR, y);
-                ctx.stroke();
-                if (v === 0) continue;
-                const label = v > 0 ? `W${v}` : `L${Math.abs(v)}`;
-                ctx.fillStyle = v > 0 ? 'rgba(52,211,153,0.45)' : 'rgba(248,113,113,0.45)';
-                ctx.fillText(label, chartL - 8, y);
-            }
-
-            // X axis gradient line at Y=0
-            const axisGrad = ctx.createLinearGradient(chartL, 0, chartR, 0);
-            axisGrad.addColorStop(0, 'rgba(59,130,246,0.0)');
-            axisGrad.addColorStop(0.15, 'rgba(59,130,246,0.22)');
-            axisGrad.addColorStop(0.5, 'rgba(59,130,246,0.3)');
-            axisGrad.addColorStop(0.85, 'rgba(59,130,246,0.22)');
-            axisGrad.addColorStop(1, 'rgba(59,130,246,0.0)');
-            ctx.strokeStyle = axisGrad;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(chartL, zeroY);
-            ctx.lineTo(chartR, zeroY);
-            ctx.stroke();
-
-            // X axis tick marks & ELO labels
-            const nTicks = 5;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'top';
-            for (let i = 0; i <= nTicks; i++) {
-                const val = Math.round(minElo - eloRange * 0.1 + (eloRange * 1.2) * i / nTicks);
-                const x = chartL + chartW * i / nTicks;
-                ctx.fillStyle = 'rgba(148,163,184,0.35)';
-                ctx.font = '500 20px "Outfit", system-ui, sans-serif';
-                ctx.fillText(val, x, chartB + 2);
-                ctx.strokeStyle = 'rgba(148,163,184,0.12)';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(x, zeroY - 3);
-                ctx.lineTo(x, zeroY + 3);
-                ctx.stroke();
-            }
-
-            // Vertical line at ELO 1200 (starting point)
-            const startElo = 1200;
-            const startX = chartL + (startElo - (minElo - eloRange * 0.1)) / (eloRange * 1.2) * chartW;
-            if (startX >= chartL && startX <= chartR) {
-                const startLineGrad = ctx.createLinearGradient(0, chartT, 0, chartB);
-                startLineGrad.addColorStop(0, 'rgba(148,163,184,0)');
-                startLineGrad.addColorStop(0.2, 'rgba(148,163,184,0.18)');
-                startLineGrad.addColorStop(0.5, 'rgba(148,163,184,0.25)');
-                startLineGrad.addColorStop(0.8, 'rgba(148,163,184,0.18)');
-                startLineGrad.addColorStop(1, 'rgba(148,163,184,0)');
-                ctx.strokeStyle = startLineGrad;
-                ctx.lineWidth = 1;
-                ctx.setLineDash([4, 4]);
-                ctx.beginPath();
-                ctx.moveTo(startX, chartT);
-                ctx.lineTo(startX, chartB);
-                ctx.stroke();
-                ctx.setLineDash([]);
-                ctx.fillStyle = 'rgba(148,163,184,0.5)';
-                ctx.font = '500 10px "Outfit", system-ui, sans-serif';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'bottom';
-                ctx.fillText('1200', startX, chartT - 2);
-            }
-
-            // Position dots
-            const xScale = (elo) => chartL + (elo - (minElo - eloRange * 0.1)) / (eloRange * 1.2) * chartW;
-            const yScale = (streak) => chartT + ((maxStreak - streak) / totalStreakRange) * chartH;
-            const sorted = [...players].sort((a, b) => a.elo - b.elo);
-            const positions = sorted.map(p => ({ ...p, x: xScale(p.elo), y: yScale(p.streak) }));
-
-            // Name label placement: try above, then randomly pick right/below/left if overlapping
-            const nameLabelFontSize = 22;
-            ctx.font = `600 ${nameLabelFontSize}px "Outfit", system-ui, sans-serif`;
-            const nameLabelPad = 3;
-            const nameLabelLineH = nameLabelFontSize * 1.2;
-            const makeLabelRect = (pos, side) => {
-                const w = ctx.measureText(pos.name).width;
-                if (side === 'above') {
-                    const bottom = pos.y - nameLabelOffsetY;
-                    return { left: pos.x - w/2 - nameLabelPad, right: pos.x + w/2 + nameLabelPad, top: bottom - nameLabelLineH - nameLabelPad, bottom: bottom + nameLabelPad };
-                } else if (side === 'right') {
-                    const cx = pos.x + dotR + 6;
-                    return { left: cx - nameLabelPad, right: cx + w + nameLabelPad, top: pos.y - nameLabelLineH/2 - nameLabelPad, bottom: pos.y + nameLabelLineH/2 + nameLabelPad };
-                } else if (side === 'below') {
-                    const top = pos.y + nameLabelOffsetY;
-                    return { left: pos.x - w/2 - nameLabelPad, right: pos.x + w/2 + nameLabelPad, top: top - nameLabelPad, bottom: top + nameLabelLineH + nameLabelPad };
-                } else { // left
-                    const cx = pos.x - dotR - 6 - w;
-                    return { left: cx - nameLabelPad, right: cx + w + nameLabelPad, top: pos.y - nameLabelLineH/2 - nameLabelPad, bottom: pos.y + nameLabelLineH/2 + nameLabelPad };
-                }
-            };
-            const rectsOverlap = (a, b) => !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
-            const placedRects = [];
-            const labelPlacement = new Map();
-            const altSides = ['right', 'below', 'left'];
-            for (const entry of this.leaderboard) {
-                const pos = positions.find(pp => pp.id === entry.player_id);
-                if (!pos) continue;
-                // Try above first
-                const rAbove = makeLabelRect(pos, 'above');
-                if (!placedRects.some(k => rectsOverlap(rAbove, k))) {
-                    placedRects.push(rAbove);
-                    labelPlacement.set(pos.id, 'above');
-                    continue;
-                }
-                // Deterministic order based on player_id
-                const offset = pos.id % altSides.length;
-                const ordered = [...altSides.slice(offset), ...altSides.slice(0, offset)];
-                let placed = false;
-                for (const side of ordered) {
-                    const r = makeLabelRect(pos, side);
-                    if (!placedRects.some(k => rectsOverlap(r, k))) {
-                        placedRects.push(r);
-                        labelPlacement.set(pos.id, side);
-                        placed = true;
-                        break;
-                    }
-                }
-                if (!placed) {
-                    const fallback = ordered[0];
-                    placedRects.push(makeLabelRect(pos, fallback));
-                    labelPlacement.set(pos.id, fallback);
-                }
-            }
-
-            // Drop lines
-            for (const p of positions) {
-                if (p.streak === 0) continue;
-                const grad = ctx.createLinearGradient(0, p.y, 0, zeroY);
-                if (p.streak > 0) { grad.addColorStop(0, 'rgba(52,211,153,0.25)'); grad.addColorStop(1, 'rgba(52,211,153,0.0)'); }
-                else { grad.addColorStop(0, 'rgba(248,113,113,0.25)'); grad.addColorStop(1, 'rgba(248,113,113,0.0)'); }
-                ctx.strokeStyle = grad;
-                ctx.lineWidth = 1;
-                ctx.setLineDash([3, 3]);
-                ctx.beginPath();
-                ctx.moveTo(p.x, p.y);
-                ctx.lineTo(p.x, zeroY);
-                ctx.stroke();
-                ctx.setLineDash([]);
-            }
-
-            // Draw dots with glow
-            for (let i = 0; i < positions.length; i++) {
-                const p = positions[i];
-                const rank = players.findIndex(pl => pl.id === p.id);
-                const t = players.length > 1 ? rank / (players.length - 1) : 0.5;
-                const brightness = 0.5 + t * 0.5;
-                let baseR, baseG, baseB;
-                if (p.streak > 0) { baseR = 52; baseG = 211; baseB = 153; }
-                else if (p.streak < 0) { baseR = 248; baseG = 113; baseB = 113; }
-                else { baseR = 59; baseG = 130; baseB = 246; }
-                p.color = [baseR, baseG, baseB];
-                const glow = ctx.createRadialGradient(p.x, p.y, dotR * 0.3, p.x, p.y, dotR * 2.2);
-                glow.addColorStop(0, `rgba(${baseR},${baseG},${baseB},${0.25 * brightness})`);
-                glow.addColorStop(1, `rgba(${baseR},${baseG},${baseB},0)`);
-                ctx.fillStyle = glow;
-                ctx.beginPath(); ctx.arc(p.x, p.y, dotR * 2.2, 0, Math.PI * 2); ctx.fill();
-                const dotGrad = ctx.createRadialGradient(p.x - dotR * 0.25, p.y - dotR * 0.25, 0, p.x, p.y, dotR);
-                const alpha = 0.65 + brightness * 0.35;
-                const lighter = [Math.min(255, baseR + 40), Math.min(255, baseG + 40), Math.min(255, baseB + 40)];
-                dotGrad.addColorStop(0, `rgba(${lighter[0]},${lighter[1]},${lighter[2]},${alpha})`);
-                dotGrad.addColorStop(1, `rgba(${baseR},${baseG},${baseB},${alpha})`);
-                ctx.beginPath(); ctx.arc(p.x, p.y, dotR, 0, Math.PI * 2); ctx.fillStyle = dotGrad; ctx.fill();
-                ctx.strokeStyle = `rgba(${lighter[0]},${lighter[1]},${lighter[2]},${0.25 + brightness * 0.3})`;
-                ctx.lineWidth = 1.5;
-                ctx.beginPath(); ctx.arc(p.x, p.y, dotR, 0, Math.PI * 2); ctx.stroke();
-                ctx.beginPath(); ctx.arc(p.x - dotR * 0.28, p.y - dotR * 0.28, dotR * 0.3, 0, Math.PI * 2);
-                ctx.fillStyle = `rgba(255,255,255,${0.12 + brightness * 0.13})`; ctx.fill();
-            }
-
-            // Interactive overlays
-            const container = canvas.parentElement;
-            container.querySelectorAll('.elo-name-label, .elo-dot-hit, .elo-dist-player').forEach(el => el.remove());
-            const fontSize = nameLabelFontSize;
-            ctx.font = `600 ${fontSize}px "Outfit", system-ui, sans-serif`;
-
-            for (let i = 0; i < positions.length; i++) {
-                const p = positions[i];
-                const rank = players.findIndex(pl => pl.id === p.id);
-                const t = players.length > 1 ? rank / (players.length - 1) : 0.5;
-                const brightness = 0.5 + t * 0.5;
-                const labelAlpha = 0.55 + brightness * 0.45;
-                const url = '/games/ping-pong/players/' + p.id;
-                const placement = labelPlacement.get(p.id) || 'above';
-                const [cR, cG, cB] = p.color;
-                const dotSize = dotR * 2;
-                const labelColor = `rgba(191,219,254,${labelAlpha})`;
-
-                // Dot overlay
-                const dot = document.createElement('a');
-                dot.className = 'elo-dot-hit';
-                dot.href = url;
-                dot.style.cssText = `position:absolute;left:${p.x - dotSize/2}px;top:${p.y - dotSize/2}px;width:${dotSize}px;height:${dotSize}px;border-radius:50%;cursor:pointer;z-index:3;background:rgba(${cR},${cG},${cB},0.85);border:1.5px solid rgba(${Math.min(255,cR+40)},${Math.min(255,cG+40)},${Math.min(255,cB+40)},0.4);transition:transform 0.2s,box-shadow 0.2s;`;
-                container.appendChild(dot);
-
-                // Name label
-                const lbl = document.createElement('a');
-                lbl.className = 'elo-name-label';
-                lbl.href = url;
-                lbl.textContent = p.name;
-                const lblBase = `font-family:"Outfit",system-ui,sans-serif;font-size:${fontSize}px;font-weight:600;color:${labelColor};white-space:nowrap;text-decoration:none;line-height:1;letter-spacing:-0.01em;cursor:pointer;z-index:4;transition:color 0.2s,transform 0.2s;`;
-                if (placement === 'above') {
-                    lbl.style.cssText = `position:absolute;left:${p.x}px;top:${p.y - nameLabelOffsetY}px;transform:translateX(-50%) translateY(-100%);${lblBase}`;
-                } else if (placement === 'below') {
-                    lbl.style.cssText = `position:absolute;left:${p.x}px;top:${p.y + nameLabelOffsetY}px;transform:translateX(-50%);${lblBase}`;
-                } else if (placement === 'left') {
-                    lbl.style.cssText = `position:absolute;left:${p.x - dotR - 6}px;top:${p.y}px;transform:translateX(-100%) translateY(-50%);${lblBase}`;
-                } else {
-                    lbl.style.cssText = `position:absolute;left:${p.x + dotR + 6}px;top:${p.y}px;transform:translateY(-50%);${lblBase}`;
-                }
-                container.appendChild(lbl);
-
-                const hoverIn = () => {
-                    dot.style.transform = 'scale(1.45)';
-                    dot.style.boxShadow = `0 0 18px 6px rgba(${cR},${cG},${cB},0.55)`;
-                    dot.style.zIndex = '50';
-                    lbl.style.color = 'rgba(96,165,250,1)';
-                    lbl.style.zIndex = '50';
-                };
-                const hoverOut = () => {
-                    dot.style.transform = 'scale(1)';
-                    dot.style.boxShadow = 'none';
-                    dot.style.zIndex = '3';
-                    lbl.style.color = labelColor;
-                    lbl.style.zIndex = '4';
-                };
-                dot.addEventListener('mouseenter', hoverIn);
-                dot.addEventListener('mouseleave', hoverOut);
-                lbl.addEventListener('mouseenter', hoverIn);
-                lbl.addEventListener('mouseleave', hoverOut);
-            }
+        busiestWeek() {
+            return this.weeks.reduce((best, w) => (w.games > best.games ? w : best), this.weeks[0]);
         },
 
-        renderEloOverlay() {
-            const canvas = document.getElementById('eloOverlayCanvas');
-            if (!canvas || !this.eloSeries.length) return;
+        weeklyAverage() {
+            const done = this.weeks.slice(0, -1);
+            return done.length ? Math.round(done.reduce((s, w) => s + w.games, 0) / done.length) : 0;
+        },
 
-            const dpr = window.devicePixelRatio || 1;
-            const rect = canvas.getBoundingClientRect();
-            if (rect.width <= 0 || rect.height <= 0) return;
-            canvas.width = Math.floor(rect.width * dpr);
-            canvas.height = Math.floor(rect.height * dpr);
-            const ctx = canvas.getContext('2d');
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            const W = rect.width;
-            const H = rect.height;
+        weekSlot() {
+            return this.width.weeks / this.weeks.length;
+        },
 
-            // Calendar X axis: day 0 = earliest first-day across all series; all series run to today.
-            const DAY = 86400000;
-            const dayOf = (iso) => Math.floor(new Date(iso).getTime() / DAY);
-            let minDay = Infinity;
-            let maxDay = -Infinity;
-            for (const s of this.eloSeries) {
-                for (const p of s.history) {
-                    const d = dayOf(p.created_at);
-                    if (d < minDay) { minDay = d; }
-                    if (d > maxDay) { maxDay = d; }
+        weeksSvg() {
+            const W = this.width.weeks;
+            const H = this.WEEKS_H;
+            const max = Math.max(1, ...this.weeks.map(w => w.games));
+            const step = this.weekSlot();
+            const bar = Math.max(3, step - 4);
+            const out = [`<svg width="${W}" height="${H + 24}" role="img" aria-label="Games per week">`];
+            const avg = this.weeklyAverage();
+            this.weeks.forEach((w, i) => {
+                const h = w.games ? Math.max(4, (w.games / max) * H) : 0;
+                const x = i * step + (step - bar) / 2;
+                const last = i === this.weeks.length - 1;
+                const color = last ? 'rgba(255,209,102,0.9)' : (this.weekIndex === i ? '#ff8a7d' : '#ff5a4a');
+                if (h) out.push(`<rect x="${x.toFixed(1)}" y="${(H - h).toFixed(1)}" width="${bar.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${color}" ${last ? 'fill-opacity="0.7"' : ''}/>`);
+                const d = new Date(w.week_start + 'T12:00:00');
+                if (d.getDate() <= 7 && i < this.weeks.length - 1) {
+                    out.push(`<text x="${x}" y="${H + 18}" font-size="12" fill="rgba(245,236,214,0.45)">${d.toLocaleDateString(undefined, { month: 'short' })}</text>`);
                 }
+            });
+            if (avg) {
+                const y = H - (avg / max) * H;
+                out.push(`<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="rgba(245,236,214,0.45)" stroke-dasharray="4 4"/>`);
+                out.push(`<text x="${W}" y="${y - 6}" text-anchor="end" font-size="12" fill="rgba(245,236,214,0.6)">avg ${avg}</text>`);
             }
-            const totalDays = Math.max(1, maxDay - minDay);
+            out.push('</svg>');
+            return out.join('');
+        },
 
-            // Y axis: min/max across every point and the 1200 baseline, rounded to 50 (matches profile chart).
-            let rawMin = 1200;
-            let rawMax = 1200;
-            for (const s of this.eloSeries) {
-                for (const p of s.history) {
-                    if (p.rating_after < rawMin) { rawMin = p.rating_after; }
-                    if (p.rating_after > rawMax) { rawMax = p.rating_after; }
+        hoverWeek(event) {
+            const x = event.clientX - this.$refs.weeks.getBoundingClientRect().left;
+            this.weekIndex = Math.max(0, Math.min(this.weeks.length - 1, Math.floor(x / this.weekSlot())));
+        },
+
+        // ---- When we play ----
+        DAYS: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+
+        /** Weekdays always; a weekend day only if someone played on it. */
+        heatRows() {
+            return this.heatmap
+                .map((counts, d) => ({ name: this.DAYS[d], label: this.DAYS[d].slice(0, 3), counts }))
+                .filter((row, d) => d < 5 || row.counts.some(c => c > 0));
+        },
+
+        /** The hours anyone plays, at least 8h to 18h. */
+        heatHours() {
+            let first = 8;
+            let last = 18;
+            this.heatmap.forEach(counts => counts.forEach((c, h) => {
+                if (c > 0) {
+                    first = Math.min(first, h);
+                    last = Math.max(last, h);
                 }
+            }));
+            return Array.from({ length: last - first + 1 }, (_, i) => first + i);
+        },
+
+        heatMax() {
+            return Math.max(1, ...this.heatmap.flat());
+        },
+
+        heatColor(count) {
+            if (!count) return 'rgba(245,236,214,0.04)';
+            const t = Math.sqrt(count / this.heatMax());
+            return `rgba(255,209,102,${(0.14 + t * 0.86).toFixed(2)})`;
+        },
+
+        peakSlot() {
+            let best = null;
+            this.heatmap.forEach((counts, d) => counts.forEach((games, hour) => {
+                if (games > 0 && (!best || games > best.games)) best = { day: this.DAYS[d], hour, games };
+            }));
+            return best;
+        },
+
+        // ---- The race ----
+        raceRange() {
+            const all = this.race.series.flatMap(s => s.values.filter(v => v !== null));
+            const lo = Math.floor((Math.min(...all) - 10) / 50) * 50;
+            const hi = Math.ceil((Math.max(...all) + 10) / 50) * 50;
+            return { lo, hi };
+        },
+
+        raceX(i) {
+            const n = this.race.dates.length;
+            const w = this.width.race - this.RACE_PAD_L - this.RACE_PAD_R;
+            return this.RACE_PAD_L + (n <= 1 ? w / 2 : (i / (n - 1)) * w);
+        },
+
+        raceY(v) {
+            const { lo, hi } = this.raceRange();
+            return 8 + (1 - (v - lo) / (hi - lo)) * (this.RACE_H - 16);
+        },
+
+        raceSvg() {
+            if (!this.race.series.length) return '';
+            const W = this.width.race;
+            const H = this.RACE_H;
+            const { lo, hi } = this.raceRange();
+            const step = (hi - lo) > 300 ? 100 : 50;
+            const out = [`<svg width="${W}" height="${H + 26}" role="img" aria-label="ELO this season">`];
+            for (let v = lo; v <= hi; v += step) {
+                out.push(`<line x1="${this.RACE_PAD_L}" x2="${W - this.RACE_PAD_R}" y1="${this.raceY(v)}" y2="${this.raceY(v)}" stroke="rgba(245,236,214,${v === 1200 ? 0.3 : 0.07})" ${v === 1200 ? 'stroke-dasharray="4 4"' : ''}/>`);
+                out.push(`<text x="${this.RACE_PAD_L - 8}" y="${this.raceY(v) + 4}" text-anchor="end" font-size="12" fill="rgba(245,236,214,0.4)" font-family="JetBrains Mono, monospace">${v}</text>`);
             }
-            const minY = Math.floor((rawMin - 40) / 50) * 50;
-            const maxY = Math.ceil((rawMax + 40) / 50) * 50;
-            const yRange = (maxY - minY) || 100;
-            const yStep = (maxY - minY) / 6 <= 50 ? 50 : ((maxY - minY) / 6 <= 100 ? 100 : 200);
-
-            const pad = { left: 58, right: 130, top: 18, bottom: 36 };
-            const chartL = pad.left;
-            const chartR = W - pad.right;
-            const chartT = pad.top;
-            const chartB = H - pad.bottom;
-            const chartW = chartR - chartL;
-            const chartH = chartB - chartT;
-
-            const toX = (iso) => chartL + ((dayOf(iso) - minDay) / totalDays) * chartW;
-            const toY = (v) => chartT + chartH - ((v - minY) / yRange) * chartH;
-
-            ctx.clearRect(0, 0, W, H);
-
-            // Horizontal grid lines + ELO labels
-            ctx.font = '500 16px "Outfit", system-ui, sans-serif';
-            ctx.textBaseline = 'middle';
-            ctx.textAlign = 'right';
-            for (let v = Math.ceil(minY / yStep) * yStep; v <= maxY; v += yStep) {
-                const y = toY(v);
-                ctx.strokeStyle = v === 1200 ? 'rgba(148,163,184,0.22)' : 'rgba(148,163,184,0.07)';
-                ctx.lineWidth = v === 1200 ? 1 : 0.5;
-                ctx.beginPath();
-                ctx.moveTo(chartL, y);
-                ctx.lineTo(chartR, y);
-                ctx.stroke();
-                ctx.fillStyle = 'rgba(245,236,214,0.8)';
-                ctx.fillText(String(v), chartL - 8, y);
-            }
-
-            // X axis date labels
-            ctx.font = '500 15px "Outfit", system-ui, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'top';
-            const nTicks = 5;
-            for (let i = 0; i <= nTicks; i++) {
-                const day = minDay + Math.round((totalDays * i) / nTicks);
-                const x = chartL + (chartW * i) / nTicks;
-                const d = new Date(day * DAY);
-                ctx.fillStyle = 'rgba(245,236,214,0.8)';
-                ctx.fillText(d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), x, chartB + 6);
-            }
-
-            // One polyline per player, color-matched.
-            const n = this.eloSeries.length;
-            const ends = [];
-            for (let i = 0; i < n; i++) {
-                const s = this.eloSeries[i];
-                const color = `hsl(${Math.round((i * 360) / n)}, 70%, 60%)`;
-                const pts = s.history;
-                ctx.strokeStyle = color;
-                ctx.lineWidth = 2.5;
-                ctx.beginPath();
-                ctx.moveTo(toX(pts[0].created_at), toY(pts[0].rating_after));
-                for (let j = 1; j < pts.length; j++) {
-                    ctx.lineTo(toX(pts[j].created_at), toY(pts[j].rating_after));
+            // Month ticks under the plot
+            let lastMonth = null;
+            this.race.dates.forEach((date, i) => {
+                const d = new Date(date + 'T12:00:00');
+                if (d.getMonth() !== lastMonth) {
+                    lastMonth = d.getMonth();
+                    out.push(`<text x="${this.raceX(i)}" y="${H + 18}" font-size="12" fill="rgba(245,236,214,0.45)">${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</text>`);
                 }
-                ctx.stroke();
-                const last = pts[pts.length - 1];
-                const ex = toX(last.created_at);
-                const ey = toY(last.rating_after);
-                // End dot
-                ctx.fillStyle = color;
-                ctx.beginPath();
-                ctx.arc(ex, ey, 5, 0, Math.PI * 2);
-                ctx.fill();
-                ends.push({ id: s.id, name: s.name, color, x: ex, y: ey });
+            });
+            const focus = this.raceFocus ?? this.race.series[0].player_id;
+            const ordered = [...this.race.series].sort((a, b) => (a.player_id === focus) - (b.player_id === focus));
+            ordered.forEach(s => {
+                const on = s.player_id === focus;
+                let path = '';
+                s.values.forEach((v, i) => {
+                    if (v === null) return;
+                    path += (path ? ' L' : 'M') + this.raceX(i).toFixed(1) + ',' + this.raceY(v).toFixed(1);
+                });
+                out.push(`<path d="${path}" fill="none" stroke="${on ? '#ffd166' : 'rgba(245,236,214,0.28)'}" stroke-width="${on ? 3 : 1.5}" stroke-linejoin="round"/>`);
+            });
+            // End labels, nudged apart
+            const ends = this.race.series.map(s => ({ s, y: this.raceY(s.values[s.values.length - 1] ?? s.elo_rating) })).sort((a, b) => a.y - b.y);
+            for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 16);
+            const last = this.raceX(this.race.dates.length - 1);
+            ends.forEach(({ s, y }) => {
+                const on = s.player_id === focus;
+                out.push(`<circle cx="${last}" cy="${this.raceY(s.values[s.values.length - 1] ?? s.elo_rating)}" r="${on ? 4.5 : 3}" fill="${on ? '#ffd166' : 'rgba(245,236,214,0.6)'}"/>`);
+                out.push(`<text x="${last + 10}" y="${y + 4}" font-size="13" font-weight="${on ? 700 : 500}" fill="${on ? '#ffd166' : 'rgba(245,236,214,0.7)'}">${this.escape(s.player_name)} <tspan font-family="JetBrains Mono, monospace" fill-opacity="0.7">${s.elo_rating}</tspan></text>`);
+            });
+            if (this.raceIndex !== null) {
+                const x = this.raceX(this.raceIndex);
+                out.push(`<line x1="${x}" x2="${x}" y1="0" y2="${H}" stroke="rgba(245,236,214,0.45)"/>`);
             }
+            out.push('</svg>');
+            return out.join('');
+        },
 
-            // End-of-line name labels as clickable overlays. De-collide on Y only (X fixed at right edge).
-            const container = canvas.parentElement;
-            container.querySelectorAll('.elo-overlay-label').forEach(el => el.remove());
-            const labelH = 24;
-            ends.sort((a, b) => a.y - b.y);
-            for (let i = 1; i < ends.length; i++) {
-                if (ends[i].y - ends[i - 1].y < labelH) {
-                    ends[i].y = ends[i - 1].y + labelH;
-                }
-            }
-            for (const e of ends) {
-                const lbl = document.createElement('a');
-                lbl.className = 'elo-overlay-label';
-                lbl.href = '/games/ping-pong/players/' + e.id;
-                lbl.textContent = e.name;
-                lbl.style.cssText = `position:absolute;left:${e.x + 12}px;top:${e.y}px;transform:translateY(-50%);font-family:"Outfit",system-ui,sans-serif;font-size:20px;font-weight:600;color:${e.color};white-space:nowrap;text-decoration:none;line-height:1;cursor:pointer;z-index:4;transition:filter 0.2s;`;
-                lbl.addEventListener('mouseenter', () => { lbl.style.filter = 'brightness(1.4)'; });
-                lbl.addEventListener('mouseleave', () => { lbl.style.filter = 'none'; });
-                container.appendChild(lbl);
-            }
+        escape(text) {
+            return String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        },
 
-            ctx.setTransform(1, 0, 0, 1, 0, 0);
+        hoverRace(event) {
+            const n = this.race.dates.length;
+            if (!n) return;
+            const x = event.clientX - this.$refs.race.getBoundingClientRect().left;
+            const w = this.width.race - this.RACE_PAD_L - this.RACE_PAD_R;
+            if (x < this.RACE_PAD_L - 6 || x > this.width.race - this.RACE_PAD_R + 6) {
+                this.raceIndex = null;
+                return;
+            }
+            this.raceIndex = Math.max(0, Math.min(n - 1, Math.round(((x - this.RACE_PAD_L) / w) * (n - 1))));
+        },
+
+        raceDay(i) {
+            return this.race.series
+                .filter(s => s.values[i] !== null)
+                .map(s => ({ player_id: s.player_id, player_name: s.player_name, value: s.values[i] }))
+                .sort((a, b) => b.value - a.value);
+        },
+
+        raceTipStyle() {
+            const x = this.raceX(this.raceIndex);
+            const flip = x > this.width.race - 260;
+            return `top:4px;${flip ? 'right:' + (this.width.race - x + 12) : 'left:' + (x + 12)}px`;
+        },
+
+        // ---- The ladder ----
+        ladderSpread() {
+            const elos = this.ladder.map(p => p.elo_rating);
+            return elos.length ? Math.max(...elos) - Math.min(...elos) : 0;
+        },
+
+        /** Avatars on one ELO axis; ones that would overlap stack upward, alternating sides. */
+        ladderLayout() {
+            const W = this.width.ladder;
+            const size = 38;
+            const pad = size / 2 + 2;
+            const elos = this.ladder.map(p => p.elo_rating);
+            if (!elos.length) return { height: 0, axis: 0, dots: [], ticks: [] };
+            const lo = Math.floor((Math.min(...elos) - 5) / 50) * 50;
+            const hi = Math.ceil((Math.max(...elos) + 5) / 50) * 50;
+            const x = (elo) => pad + ((elo - lo) / Math.max(1, hi - lo)) * (W - pad * 2);
+            const lanes = [];
+            const placed = [...this.ladder].sort((a, b) => a.elo_rating - b.elo_rating).map(p => {
+                const px = x(p.elo_rating);
+                let lane = 0;
+                while (lanes[lane] !== undefined && px - lanes[lane] < size + 2) lane++;
+                lanes[lane] = px;
+                return { ...p, x: px, lane };
+            });
+            const height = lanes.length * (size + 4) + 40;
+            const axis = height - 34;
+            const dots = placed.map(p => ({ ...p, y: axis - size / 2 - 6 - p.lane * (size + 4) }));
+            const step = (hi - lo) > 400 ? 100 : 50;
+            const ticks = [];
+            for (let elo = lo; elo <= hi; elo += step) ticks.push({ elo, x: x(elo) });
+            return { height, axis, dots, ticks };
         },
     };
 }
 </script>
+</div>
 @endsection
