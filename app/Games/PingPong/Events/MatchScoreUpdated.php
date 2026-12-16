@@ -19,6 +19,9 @@ class MatchScoreUpdated implements ShouldBroadcastNow
         $data['duration'] = $match->duration;
         $data['duration_formatted'] = $match->duration_formatted;
         $data['is_complete'] = $match->is_complete;
+        // When the score changed, to the millisecond on the box's clock: the live pages hold it back
+        // until the video (stamped by the same clock) reaches that moment.
+        $data['changed_at_ms'] = (int) floor(microtime(true) * 1000);
 
         if ($match->is_complete && $match->player_left_elo_before !== null) {
             $streakBonuses = PingPongRatingChange::where('match_id', $match->id)
@@ -113,7 +116,7 @@ class MatchScoreUpdated implements ShouldBroadcastNow
     public function broadcastOn(): array
     {
         return [
-            new Channel('ping-pong.match.' . $this->match['id']),
+            new Channel('ping-pong.match.'.$this->match['id']),
             new Channel('ping-pong.live'),
         ];
     }
