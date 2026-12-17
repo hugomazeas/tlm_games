@@ -477,12 +477,132 @@
         </div>
     </template>
 
+    {{-- The table screen: read from across the room, so everything is sized by the screen's height. --}}
+    <style>
+        .tb-side { position: relative; min-height: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: safe center; padding: clamp(10px, 1.6vh, 28px) clamp(12px, 1.6vw, 28px); border-radius: 26px; border: 2px solid; transition: border-color 0.3s, box-shadow 0.3s, background 0.3s; }
+        .tb-left { --c: #ff5a4a; --glow: rgba(255, 90, 74, 0.45); border-color: rgba(255, 90, 74, 0.22); background: radial-gradient(130% 80% at 50% 100%, rgba(255, 90, 74, 0.16), rgba(255, 90, 74, 0.02) 70%); }
+        .tb-right { --c: #3ec8ff; --glow: rgba(62, 200, 255, 0.42); border-color: rgba(62, 200, 255, 0.22); background: radial-gradient(130% 80% at 50% 100%, rgba(62, 200, 255, 0.15), rgba(62, 200, 255, 0.02) 70%); }
+        .tb-left.is-serving { border-color: rgba(255, 90, 74, 0.8); box-shadow: inset 0 0 120px rgba(255, 90, 74, 0.16), 0 0 50px rgba(255, 90, 74, 0.2); }
+        .tb-right.is-serving { border-color: rgba(62, 200, 255, 0.8); box-shadow: inset 0 0 120px rgba(62, 200, 255, 0.15), 0 0 50px rgba(62, 200, 255, 0.2); }
+        .tb-side.is-point::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 4px #ffd166; animation: tbPointPulse 1.4s ease-in-out infinite; }
+        @keyframes tbPointPulse { 50% { opacity: 0.35; } }
+        .tb-light { position: absolute; top: 0; left: 24px; right: 24px; height: 6px; border-radius: 0 0 999px 999px; }
+        .tb-team { display: flex; flex-direction: column; align-items: center; gap: 0.6vh; max-width: 100%; min-width: 0; }
+        .tb-player { display: flex; align-items: center; justify-content: center; gap: clamp(10px, 1.2vw, 18px); max-width: 100%; min-width: 0; }
+        .tb-avatar { width: clamp(44px, 7vh, 84px) !important; height: clamp(44px, 7vh, 84px) !important; font-size: clamp(16px, 2.4vh, 28px) !important; }
+        .tb-name { font-family: 'Anton', sans-serif; font-size: clamp(30px, 6vh, 80px); line-height: 0.95; text-transform: uppercase; color: var(--c); text-shadow: 0 0 30px var(--glow); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+        .tb-team .is-partner .tb-name { font-size: clamp(22px, 4vh, 52px); color: rgba(245, 236, 214, 0.5); text-shadow: none; }
+        .tb-team .is-partner .tb-avatar { width: clamp(34px, 5vh, 60px) !important; height: clamp(34px, 5vh, 60px) !important; opacity: 0.7; }
+        .tb-serve { display: inline-flex; align-items: center; gap: 12px; margin-top: 1.6vh; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: clamp(13px, 1.9vh, 22px); letter-spacing: 0.24em; text-transform: uppercase; color: #ffd166; }
+        .tb-ball { width: clamp(14px, 2.2vh, 24px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #f5ecd6 45%, #cdbb93); box-shadow: 0 0 18px rgba(255, 209, 102, 0.65); animation: tbBounce 0.9s cubic-bezier(0.5, 0, 0.5, 1) infinite; }
+        @keyframes tbBounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.9vh); } }
+        .tb-score { font-family: 'Anton', sans-serif; font-size: clamp(96px, 27vh, 420px); line-height: 0.92; color: var(--c); text-shadow: 0 0 70px var(--glow); font-variant-numeric: tabular-nums; margin: 0.6vh 0; }
+        .tb-digits { display: inline-block; animation: tbPop 0.5s cubic-bezier(0.2, 1.5, 0.4, 1); }
+        @keyframes tbPop { from { transform: scale(0.72); opacity: 0.25; } to { transform: scale(1); opacity: 1; } }
+        .tb-buttons { display: flex; gap: 18px; margin-top: 0.6vh; }
+        .tb-btn { width: clamp(56px, 8vh, 88px); height: clamp(56px, 8vh, 88px); border-radius: 50%; border: 2px solid; background: rgba(6, 8, 27, 0.4); font-size: clamp(28px, 4vh, 44px); font-weight: 700; line-height: 1; transition: background 0.15s, transform 0.15s; }
+        .tb-btn:hover { transform: scale(1.06); }
+        .tb-btn.is-minus { border-color: rgba(255, 90, 74, 0.4); color: #ff5a4a; }
+        .tb-btn.is-minus:hover { background: rgba(255, 90, 74, 0.2); }
+        .tb-btn.is-plus { border-color: rgba(155, 231, 196, 0.45); color: #9be7c4; }
+        .tb-btn.is-plus:hover { background: rgba(155, 231, 196, 0.2); }
+
+        .tb-moment { position: absolute; left: 50%; top: 0; transform: translateX(-50%); display: inline-flex; align-items: baseline; gap: 14px; padding: 6px 22px; border-radius: 999px; font-family: 'Anton', sans-serif; font-size: clamp(22px, 3.4vh, 40px); line-height: 1.1; text-transform: uppercase; white-space: nowrap; animation: tbPop 0.5s cubic-bezier(0.2, 1.5, 0.4, 1); z-index: 2; }
+        .tb-moment b { font-weight: 400; color: #f5ecd6; }
+        .tb-moment.is-left { background: rgba(255, 90, 74, 0.18); border: 2px solid #ff5a4a; color: #ff5a4a; }
+        .tb-moment.is-right { background: rgba(62, 200, 255, 0.16); border: 2px solid #3ec8ff; color: #3ec8ff; }
+        .tb-moment.is-deuce { background: rgba(255, 209, 102, 0.16); border: 2px solid #ffd166; color: #ffd166; }
+
+        .tb-center { display: flex; flex-direction: column; gap: clamp(10px, 1.4vh, 16px); min-height: 0; min-width: 0; }
+        .tb-odds { flex-shrink: 0; padding: clamp(10px, 1.4vh, 16px) 18px; border-radius: 20px; border: 1px solid rgba(245, 236, 214, 0.1); background: rgba(6, 8, 27, 0.5); }
+        .tb-odds-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+        .tb-odds-v { font-family: 'Anton', sans-serif; font-size: clamp(24px, 3.6vh, 44px); line-height: 1; }
+        .tb-odds-v.is-left { color: #ff5a4a; }
+        .tb-odds-v.is-right { color: #3ec8ff; }
+        .tb-odds-k { font-family: 'JetBrains Mono', monospace; font-size: clamp(11px, 1.4vh, 15px); font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(245, 236, 214, 0.5); }
+        .tb-odds-bar { display: flex; height: clamp(8px, 1.1vh, 14px); margin-top: 1vh; border-radius: 999px; overflow: hidden; background: #3ec8ff; }
+        .tb-odds-bar i { display: block; height: 100%; background: #ff5a4a; border-right: 3px solid #06081b; transition: width 0.6s ease-out; }
+
+        .tb-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: clamp(12px, 1.8vh, 24px); border-radius: 24px; border: 2px solid rgba(245, 236, 214, 0.1); background: rgba(6, 8, 27, 0.55); }
+        .tb-chat-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-shrink: 0; }
+        .tb-chat-t { font-family: 'Anton', sans-serif; font-size: clamp(28px, 4vh, 48px); line-height: 1; text-transform: uppercase; color: #f5ecd6; }
+        .tb-chat-n { font-family: 'JetBrains Mono', monospace; font-size: clamp(12px, 1.5vh, 16px); letter-spacing: 0.14em; text-transform: uppercase; color: rgba(245, 236, 214, 0.45); }
+        .tb-viewers { flex-shrink: 0; margin: 1vh 0; padding-bottom: 1vh; border-bottom: 1px solid rgba(245, 236, 214, 0.1); }
+        .tb-viewers [data-viewers-list] { font-size: clamp(11px, 1.5vh, 16px); gap: 8px; }
+        .tb-viewers [data-viewers-list] .player-avatar { width: clamp(16px, 2.2vh, 24px) !important; height: clamp(16px, 2.2vh, 24px) !important; font-size: 9px !important; }
+        .tb-msgs { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: clamp(8px, 1.2vh, 14px); padding-right: 4px; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 36px); mask-image: linear-gradient(to bottom, transparent 0, #000 36px); }
+        .tb-msgs::-webkit-scrollbar { display: none; }
+        .tb-msgs > div { transition: opacity 0.4s; }
+        .tb-msg { display: flex; gap: clamp(10px, 1vw, 14px); align-items: flex-start; padding: clamp(10px, 1.4vh, 16px) clamp(12px, 1vw, 18px); border-radius: 18px; background: rgba(245, 236, 214, 0.05); border: 1px solid rgba(245, 236, 214, 0.08); }
+        .tb-msg.is-newest { background: rgba(255, 209, 102, 0.08); border-color: rgba(255, 209, 102, 0.4); animation: tbIn 0.4s ease-out; }
+        @keyframes tbIn { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+        .tb-msg-avatar { width: clamp(32px, 4.6vh, 52px) !important; height: clamp(32px, 4.6vh, 52px) !important; font-size: clamp(12px, 1.6vh, 18px) !important; margin-top: 2px; }
+        .tb-msg-main { min-width: 0; flex: 1; }
+        .tb-msg-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+        .tb-msg-name { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: clamp(13px, 1.8vh, 20px); letter-spacing: 0.1em; text-transform: uppercase; color: #ffd166; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .tb-msg-time { flex: none; font-family: 'JetBrains Mono', monospace; font-size: clamp(11px, 1.4vh, 15px); color: rgba(245, 236, 214, 0.38); }
+        .tb-msg-body { margin: 0.4vh 0 0; font-size: clamp(22px, 3.3vh, 40px); line-height: 1.18; font-weight: 600; color: #f5ecd6; overflow-wrap: anywhere; }
+        .tb-msg-gif { margin-top: 0.8vh; }
+        .tb-msg-gif img { display: block; max-width: 100%; max-height: clamp(150px, 24vh, 320px); width: auto; border-radius: 12px; background: rgba(245, 236, 214, 0.04); }
+        .tb-msg-gif > span { display: block; margin-top: 4px; font-family: 'JetBrains Mono', monospace; font-size: clamp(11px, 1.4vh, 15px); color: rgba(245, 236, 214, 0.45); }
+        .tb-join { margin: 0; padding: 0 4px; font-family: 'JetBrains Mono', monospace; font-size: clamp(14px, 2vh, 22px); line-height: 1.3; color: #ffff55; text-shadow: 2px 2px 0 #3f3f15; overflow-wrap: anywhere; }
+        .tb-empty { margin: auto; text-align: center; padding: 2vh 1vw; }
+        .tb-empty-t { font-family: 'Anton', sans-serif; font-size: clamp(26px, 4vh, 46px); text-transform: uppercase; color: rgba(245, 236, 214, 0.55); }
+        .tb-empty-s { margin-top: 0.6vh; font-size: clamp(14px, 1.9vh, 20px); color: rgba(245, 236, 214, 0.4); }
+        .tb-qr { flex-shrink: 0; display: flex; align-items: center; gap: clamp(12px, 1vw, 18px); margin-top: 1.2vh; padding-top: 1.2vh; border-top: 1px solid rgba(245, 236, 214, 0.1); }
+        .tb-qr-code { flex: none; padding: 6px; border-radius: 12px; background: #f5ecd6; }
+        .tb-qr-code img, .tb-qr-code canvas { display: block; width: clamp(56px, 9vh, 104px) !important; height: clamp(56px, 9vh, 104px) !important; }
+        .tb-qr-t { font-family: 'Anton', sans-serif; font-size: clamp(18px, 2.6vh, 30px); line-height: 1.05; text-transform: uppercase; color: #f5ecd6; }
+        .tb-qr-s { margin-top: 4px; font-size: clamp(12px, 1.6vh, 17px); color: rgba(245, 236, 214, 0.5); }
+        .tb-elo { width: 100%; display: flex; justify-content: center; flex-shrink: 0; }
+        .tb-elo > div { margin-top: 1.2vh !important; }
+        /* 2v2: one column per teammate, the stakes only, so the card is no taller than 1v1's. */
+        .tb-side.is-2v2 .tb-score { font-size: clamp(96px, 24vh, 360px); }
+        .tb-side.is-2v2 .tb-elo > div { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; max-width: 580px; }
+        .tb-side.is-2v2 .tb-elo > div > div { margin-bottom: 0 !important; gap: 6px !important; min-width: 0; }
+        .tb-side.is-2v2 .tb-elo .pt-1\.5, .tb-side.is-2v2 .tb-elo .-mt-1\.5 { display: none !important; }
+        .tb-side.is-2v2 .tb-elo span[class*="text-[28px]"] { font-size: 22px !important; }
+        .tb-side.is-2v2 .tb-elo span[class*="text-[13px]"] { font-size: 11px !important; letter-spacing: 0.12em !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        /* A short screen keeps the stakes to "if wins" and "if loses". */
+        @media (max-height: 880px) {
+            .tb-score { font-size: clamp(96px, 25vh, 300px); }
+            .tb-side.is-2v2 .tb-score { font-size: clamp(88px, 20vh, 260px); }
+            .tb-elo > div { padding: 10px 18px !important; }
+            .tb-side:not(.is-2v2) .tb-elo .border-b, .tb-elo .pt-1\.5, .tb-elo .-mt-1\.5 { display: none !important; }
+            .tb-elo .gap-2\.5 { gap: 4px !important; }
+        }
+        @media (max-width: 1023px) {
+            .tb-score { font-size: clamp(90px, 22vh, 220px); }
+            .tb-name { font-size: clamp(22px, 4.4vh, 48px); }
+            .tb-qr { display: none; }
+            .tb-moment { position: static; transform: none; order: 3; flex-basis: 100%; justify-content: center; font-size: 22px; padding: 4px 14px; }
+            .tb-msgs { min-height: 32vh; }
+        }
+        /* Phones: two narrow columns, so names wrap smaller and the stakes go. */
+        @media (max-width: 640px) {
+            .tb-side { padding: 12px 8px; border-radius: 18px; }
+            .tb-player { flex-direction: column; gap: 6px; }
+            .tb-name { font-size: 24px; white-space: normal; text-align: center; overflow-wrap: anywhere; }
+            .tb-team .is-partner .tb-name { font-size: 18px; }
+            .tb-avatar { width: 40px !important; height: 40px !important; font-size: 15px !important; }
+            .tb-score { font-size: 120px; }
+            .tb-elo { display: none; }
+            .tb-msg-body { font-size: 20px; }
+        }
+    </style>
+
     <!-- SCREEN: PLAYING -->
     <template x-if="screen === 'playing'">
         <div class="pph-stage relative flex flex-col gap-4 flex-1 min-h-0 overflow-hidden rounded-3xl p-5 md:p-7">
 
-            {{-- ===== Top bar: mode + clock + timer ===== --}}
-            <header class="pph-net relative flex items-center justify-between gap-4 pb-3 flex-shrink-0">
+            {{-- ===== Top bar: mode + the moment + clock + timer ===== --}}
+            <header class="pph-net relative flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-4 gap-y-2 pb-3 flex-shrink-0">
+                <template x-if="tableMoment()">
+                    <div class="tb-moment" :class="'is-' + (tableMoment().side || 'deuce')" data-table-moment>
+                        <span x-text="tableMoment().label"></span>
+                        <b x-show="tableMoment().who" x-text="tableMoment().who"></b>
+                    </div>
+                </template>
                 <div class="flex items-center gap-3">
                     <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#ff5a4a]/15 border border-[#ff5a4a]/35 text-[#ff5a4a] pph-mono text-[10px] font-bold tracking-[0.18em] uppercase">
                         <span class="pph-flicker w-1.5 h-1.5 rounded-full bg-[#ff5a4a]"></span>
@@ -499,8 +619,8 @@
             </header>
 
             {{-- ===== Optional live video preview ===== --}}
-            <div x-show="hlsInstance" class="flex justify-center mb-1">
-                <div class="relative w-full max-w-[480px] aspect-video bg-black rounded-xl overflow-hidden border border-[#f5ecd6]/15">
+            <div x-show="hlsInstance" class="flex justify-center mb-1 flex-shrink-0">
+                <div class="relative w-full max-w-[420px] aspect-video bg-black rounded-xl overflow-hidden border border-[#f5ecd6]/15">
                     <video id="livePlayer" muted autoplay playsinline class="w-full h-full object-cover"></video>
                     <div class="absolute top-2 left-2 inline-flex items-center gap-1.5 bg-black/60 px-2 py-0.5 rounded-md pph-mono text-[10px] font-bold tracking-[0.16em] uppercase text-white">
                         <span class="pph-flicker w-1.5 h-1.5 rounded-full bg-[#ff5a4a]"></span>
@@ -511,153 +631,80 @@
                 </div>
             </div>
 
-            {{-- ===== Live win-probability ===== --}}
-            <div x-show="mode === '1v1' && match.win_probability && !match.is_complete"
-                 class="mb-2 md:mb-3">
-                <div class="flex items-center justify-between pph-mono text-[11px] md:text-[13px] font-bold tracking-[0.14em] uppercase mb-1">
-                    <span class="text-[#ff5a4a] truncate max-w-[45%]"
-                          x-text="(match.player_left?.name || 'Left') + ' ' + (match.win_probability?.left ?? 50) + '%'"></span>
-                    <span class="text-[#f5ecd6]/40 text-[10px] tracking-[0.2em]">WIN CHANCE</span>
-                    <span class="text-[#3ec8ff] truncate max-w-[45%] text-right"
-                          x-text="(match.player_right?.name || 'Right') + ' ' + (match.win_probability?.right ?? 50) + '%'"></span>
-                </div>
-                <div class="relative h-2.5 md:h-3 rounded-full overflow-hidden bg-[#3ec8ff]/25 border border-[#f5ecd6]/10">
-                    <div class="absolute inset-y-0 left-0 bg-gradient-to-r from-[#ff5a4a] to-[#ff8a6a] transition-[width] duration-500 ease-out shadow-[0_0_12px_rgba(255,90,74,0.5)]"
-                         :style="`width: ${match.win_probability?.left ?? 50}%`"></div>
-                </div>
-            </div>
+            {{-- ===== Two sides, the chat between them ===== --}}
+            <div class="grid grid-cols-2 lg:grid-cols-[5fr_4fr_5fr] gap-4 md:gap-5 flex-1 min-h-0">
 
-            {{-- ===== Two-side scoreboard ===== --}}
-            <div class="grid grid-cols-2 lg:grid-cols-[3fr_2fr_3fr] gap-4 md:gap-6 flex-1 min-h-0">
+                @include('games.ping-pong.partials.table-side', ['side' => 'left'])
 
-                {{-- LEFT team --}}
-                <div class="relative rounded-2xl border-2 border-[#ff5a4a]/25 bg-gradient-to-b from-[#ff5a4a]/[0.08] to-[#ff5a4a]/[0.02] p-3 md:p-8 flex flex-col items-center justify-center transition-all duration-300"
-                     :class="isServing('left') ? '!border-[#ff5a4a]/75 !bg-[#ff5a4a]/[0.18] shadow-[inset_0_0_80px_rgba(255,90,74,0.16),0_0_40px_rgba(255,90,74,0.18)]' : ''">
-                    <template x-if="matchLightColors">
-                        <div class="absolute top-0 inset-x-6 h-1.5 rounded-b-full" :style="`background:${matchLightColors.left};box-shadow:0 0 14px ${matchLightColors.left}`" title="This side's light colour"></div>
-                    </template>
-
-                    {{-- Player name(s), photo beside each name so nothing below moves --}}
-                    <template x-if="mode === '1v1'">
-                        <div class="flex items-center justify-center gap-2 md:gap-3 max-w-full min-w-0">
-                            <x-player-avatar-js name="match.player_left?.name" url="match.player_left?.avatar_url" size="scoreboard" />
-                            <div class="pph-display text-[clamp(20px,4vw,56px)] tracking-[0.02em] uppercase text-[#ff5a4a] pph-glow-red text-center leading-none truncate min-w-0"
-                                 x-text="match.player_left?.name || ''"></div>
+                {{-- The middle: who's likely to win, then the viewers' chat (read-only here; they post from
+                     /watch), big enough to read from the table. Below lg it drops under both sides. --}}
+                <section data-chat-column class="tb-center order-last lg:order-none col-span-2 lg:col-span-1">
+                    <div class="tb-odds" x-show="mode === '1v1' && match.win_probability && !match.is_complete" data-table-odds>
+                        <div class="tb-odds-row">
+                            <span class="tb-odds-v is-left" x-text="(match.win_probability?.left ?? 50) + '%'"></span>
+                            <span class="tb-odds-k">Win chance</span>
+                            <span class="tb-odds-v is-right" x-text="(match.win_probability?.right ?? 50) + '%'"></span>
                         </div>
-                    </template>
-                    <template x-if="mode === '2v2'">
-                        <div class="flex flex-col items-center gap-0.5 max-w-full min-w-0">
-                            <div class="flex items-center gap-2 md:gap-3 max-w-full min-w-0">
-                                <x-player-avatar-js name="match.player_left?.name" url="match.player_left?.avatar_url" size="scoreboard" />
-                                <div class="pph-display tracking-[0.02em] uppercase truncate min-w-0 transition-all duration-300"
-                                     :class="isPlayerServing(match.player_left_id)
-                                        ? 'text-[clamp(32px,4.5vw,60px)] text-[#ff5a4a] pph-glow-red font-bold'
-                                        : 'text-[clamp(22px,3vw,42px)] text-[#f5ecd6]/50'"
-                                     x-text="match.player_left?.name || ''"></div>
-                            </div>
-                            <div class="flex items-center gap-2 md:gap-3 max-w-full min-w-0">
-                                <x-player-avatar-js name="match.team_left_player2?.name" url="match.team_left_player2?.avatar_url" size="scoreboard" />
-                                <div class="pph-display tracking-[0.02em] uppercase truncate min-w-0 transition-all duration-300"
-                                     :class="isPlayerServing(match.team_left_player2_id)
-                                        ? 'text-[clamp(32px,4.5vw,60px)] text-[#ff5a4a] pph-glow-red font-bold'
-                                        : 'text-[clamp(22px,3vw,42px)] text-[#f5ecd6]/50'"
-                                     x-text="match.team_left_player2?.name || ''"></div>
-                            </div>
+                        <div class="tb-odds-bar"><i :style="`width:${match.win_probability?.left ?? 50}%`"></i></div>
+                    </div>
+
+                    <div class="tb-chat">
+                        <header class="tb-chat-h">
+                            <span class="tb-chat-t">Chat</span>
+                            <span class="tb-chat-n" x-text="chatMessageCount() + ' msgs'"></span>
+                        </header>
+                        <div class="tb-viewers">
+                            @include('games.ping-pong.partials.viewers-list')
                         </div>
-                    </template>
 
-                    {{-- Serving badge --}}
-                    <div class="mt-3 mb-3" :class="{ 'invisible': !isServing('left') }">
-                        <span class="inline-flex items-center gap-1.5 pph-mono text-[11px] md:text-[13px] font-bold tracking-[0.22em] uppercase px-3 py-1 rounded-full bg-[#ffd166]/15 border border-[#ffd166]/40 text-[#ffd166] pph-flicker">
-                            <span class="w-1.5 h-1.5 rounded-full bg-[#ffd166] shadow-[0_0_10px_#ffd166]"></span>
-                            Serving
-                        </span>
+                        <div data-chat-scroll class="tb-msgs">
+                            <template x-if="chatMessages.length === 0">
+                                <div class="tb-empty">
+                                    <div class="tb-empty-t">Quiet in here</div>
+                                    <div class="tb-empty-s">Messages from the live stream show up here.</div>
+                                </div>
+                            </template>
+                            <template x-for="(message, index) in chatMessages" :key="'chat-' + message.id">
+                                <div :style="`opacity:${chatFade(index)}`">
+                                    <template x-if="message.type === 'join'">
+                                        <p data-chat-join class="tb-join"><span x-text="message.player.name"></span> joined the chat</p>
+                                    </template>
+                                    <template x-if="message.type !== 'join'">
+                                        <div class="tb-msg" :class="index === chatMessages.length - 1 && 'is-newest'">
+                                            <x-player-avatar-js name="message.player.name" url="message.player.avatar_url" size="md" class="tb-msg-avatar" />
+                                            <div class="tb-msg-main">
+                                                <div class="tb-msg-h">
+                                                    <span class="tb-msg-name" x-text="message.player.name"></span>
+                                                    <span class="tb-msg-time" x-text="chatTime(message.created_at)"></span>
+                                                </div>
+                                                <template x-if="message.gif">
+                                                    <div class="tb-msg-gif">
+                                                        <img :src="message.gif.preview_url" :alt="message.gif.title" loading="lazy"
+                                                             :style="`aspect-ratio: ${message.gif.width || 4} / ${message.gif.height || 3}`">
+                                                        <span>/giphy <span x-text="message.body"></span></span>
+                                                    </div>
+                                                </template>
+                                                <template x-if="!message.gif">
+                                                    <p class="tb-msg-body" x-text="message.body"></p>
+                                                </template>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </template>
+                        </div>
+
+                        <footer class="tb-qr">
+                            <div class="tb-qr-code" x-init="$nextTick(() => drawChatQr($el))" aria-hidden="true"></div>
+                            <div>
+                                <div class="tb-qr-t">Scan to watch &amp; chat</div>
+                                <div class="tb-qr-s">Your messages land on this screen</div>
+                            </div>
+                        </footer>
                     </div>
-
-                    {{-- Score --}}
-                    <div class="pph-mono font-bold text-[#ff5a4a] pph-glow-red text-[clamp(80px,16vw,220px)] leading-none tabular-nums"
-                         x-text="match.player_left_score ?? 0"></div>
-
-                    {{-- Buttons --}}
-                    <div class="flex gap-4 mt-5" x-show="!readOnly">
-                        <button @click="updateScore('left', 'decrement')"
-                                class="w-14 h-14 md:w-20 md:h-20 rounded-full border-2 border-[#ff5a4a]/40 bg-[#06081b]/40 text-[#ff5a4a] text-3xl font-bold cursor-pointer transition hover:bg-[#ff5a4a]/20 hover:border-[#ff5a4a] hover:scale-105">−</button>
-                        <button @click="updateScore('left', 'increment')"
-                                class="w-14 h-14 md:w-20 md:h-20 rounded-full border-2 border-[#9be7c4]/40 bg-[#06081b]/40 text-[#9be7c4] text-3xl font-bold cursor-pointer transition hover:bg-[#9be7c4]/20 hover:border-[#9be7c4] hover:scale-105">+</button>
-                    </div>
-
-                    @include('games.ping-pong.partials.elo-preview', ['side' => 'left'])
-                </div>
-
-                {{-- Viewer chat (read-only here; viewers post from /watch). Below lg it drops under both scoreboards. --}}
-                <section data-chat-column class="order-last lg:order-none col-span-2 lg:col-span-1 flex flex-col min-h-0 max-h-[30vh] lg:max-h-none rounded-2xl border-2 border-[#f5ecd6]/10 bg-[#06081b]/40 p-3 md:p-4">
-                    <header class="flex items-center justify-between pb-2 mb-2 border-b border-[#f5ecd6]/10 flex-shrink-0">
-                        <span class="pph-mono text-[11px] font-bold tracking-[0.2em] uppercase text-[#f5ecd6]/70">Viewer chat</span>
-                        <span class="pph-mono text-[10px] tracking-[0.14em] uppercase text-[#f5ecd6]/35" x-text="chatMessageCount() + ' msgs'"></span>
-                    </header>
-                    <div class="pb-2 mb-2 border-b border-[#f5ecd6]/10 flex-shrink-0">
-                        @include('games.ping-pong.partials.viewers-list')
-                    </div>
-                    @include('games.ping-pong.partials.chat-messages')
-                    <footer class="pt-2 mt-2 border-t border-[#f5ecd6]/10 text-center pph-mono text-[10px] tracking-[0.16em] uppercase text-[#f5ecd6]/35 flex-shrink-0">
-                        Chat at /games/ping-pong/watch
-                    </footer>
                 </section>
 
-                {{-- RIGHT team --}}
-                <div class="relative rounded-2xl border-2 border-[#3ec8ff]/25 bg-gradient-to-b from-[#3ec8ff]/[0.08] to-[#3ec8ff]/[0.02] p-3 md:p-8 flex flex-col items-center justify-center transition-all duration-300"
-                     :class="isServing('right') ? '!border-[#3ec8ff]/75 !bg-[#3ec8ff]/[0.18] shadow-[inset_0_0_80px_rgba(62,200,255,0.16),0_0_40px_rgba(62,200,255,0.18)]' : ''">
-                    <template x-if="matchLightColors">
-                        <div class="absolute top-0 inset-x-6 h-1.5 rounded-b-full" :style="`background:${matchLightColors.right};box-shadow:0 0 14px ${matchLightColors.right}`" title="This side's light colour"></div>
-                    </template>
-
-                    <template x-if="mode === '1v1'">
-                        <div class="flex items-center justify-center gap-2 md:gap-3 max-w-full min-w-0">
-                            <x-player-avatar-js name="match.player_right?.name" url="match.player_right?.avatar_url" size="scoreboard" />
-                            <div class="pph-display text-[clamp(20px,4vw,56px)] tracking-[0.02em] uppercase text-[#3ec8ff] pph-glow-blue text-center leading-none truncate min-w-0"
-                                 x-text="match.player_right?.name || ''"></div>
-                        </div>
-                    </template>
-                    <template x-if="mode === '2v2'">
-                        <div class="flex flex-col items-center gap-0.5 max-w-full min-w-0">
-                            <div class="flex items-center gap-2 md:gap-3 max-w-full min-w-0">
-                                <x-player-avatar-js name="match.player_right?.name" url="match.player_right?.avatar_url" size="scoreboard" />
-                                <div class="pph-display tracking-[0.02em] uppercase truncate min-w-0 transition-all duration-300"
-                                     :class="isPlayerServing(match.player_right_id)
-                                        ? 'text-[clamp(32px,4.5vw,60px)] text-[#3ec8ff] pph-glow-blue font-bold'
-                                        : 'text-[clamp(22px,3vw,42px)] text-[#f5ecd6]/50'"
-                                     x-text="match.player_right?.name || ''"></div>
-                            </div>
-                            <div class="flex items-center gap-2 md:gap-3 max-w-full min-w-0">
-                                <x-player-avatar-js name="match.team_right_player2?.name" url="match.team_right_player2?.avatar_url" size="scoreboard" />
-                                <div class="pph-display tracking-[0.02em] uppercase truncate min-w-0 transition-all duration-300"
-                                     :class="isPlayerServing(match.team_right_player2_id)
-                                        ? 'text-[clamp(32px,4.5vw,60px)] text-[#3ec8ff] pph-glow-blue font-bold'
-                                        : 'text-[clamp(22px,3vw,42px)] text-[#f5ecd6]/50'"
-                                     x-text="match.team_right_player2?.name || ''"></div>
-                            </div>
-                        </div>
-                    </template>
-
-                    <div class="mt-3 mb-3" :class="{ 'invisible': !isServing('right') }">
-                        <span class="inline-flex items-center gap-1.5 pph-mono text-[11px] md:text-[13px] font-bold tracking-[0.22em] uppercase px-3 py-1 rounded-full bg-[#ffd166]/15 border border-[#ffd166]/40 text-[#ffd166] pph-flicker">
-                            <span class="w-1.5 h-1.5 rounded-full bg-[#ffd166] shadow-[0_0_10px_#ffd166]"></span>
-                            Serving
-                        </span>
-                    </div>
-
-                    <div class="pph-mono font-bold text-[#3ec8ff] pph-glow-blue text-[clamp(80px,16vw,220px)] leading-none tabular-nums"
-                         x-text="match.player_right_score ?? 0"></div>
-
-                    <div class="flex gap-4 mt-5" x-show="!readOnly">
-                        <button @click="updateScore('right', 'decrement')"
-                                class="w-14 h-14 md:w-20 md:h-20 rounded-full border-2 border-[#ff5a4a]/40 bg-[#06081b]/40 text-[#ff5a4a] text-3xl font-bold cursor-pointer transition hover:bg-[#ff5a4a]/20 hover:border-[#ff5a4a] hover:scale-105">−</button>
-                        <button @click="updateScore('right', 'increment')"
-                                class="w-14 h-14 md:w-20 md:h-20 rounded-full border-2 border-[#9be7c4]/40 bg-[#06081b]/40 text-[#9be7c4] text-3xl font-bold cursor-pointer transition hover:bg-[#9be7c4]/20 hover:border-[#9be7c4] hover:scale-105">+</button>
-                    </div>
-
-                    @include('games.ping-pong.partials.elo-preview', ['side' => 'right'])
-                </div>
+                @include('games.ping-pong.partials.table-side', ['side' => 'right'])
             </div>
 
             {{-- ===== Viewer joins: a named viewer arriving on /watch gets a toast ===== --}}
@@ -1425,6 +1472,41 @@ function pingPong() {
         chatFlash: null,
         chatFlashQueue: [],
         chatFlashTimer: null,
+
+        /**
+         * What's at stake, for the banner: deuce at 10–10 and every tie after it, game point
+         * for whoever leads with 10 or more (first to 11, win by 2).
+         */
+        tableMoment() {
+            const left = this.match?.player_left_score ?? 0;
+            const right = this.match?.player_right_score ?? 0;
+            if (!this.match || this.match.is_complete) return null;
+            if (left >= 10 && left === right) return { label: 'Deuce', side: null, who: null };
+            if (Math.max(left, right) >= 10 && left !== right) {
+                const side = left > right ? 'left' : 'right';
+                return { label: 'Game point', side, who: this.tableSideName(side) };
+            }
+            return null;
+        },
+
+        tableSideName(side) {
+            const first = this.match?.['player_' + side]?.name ?? '';
+            const second = this.mode === '2v2' ? this.match?.['team_' + side + '_player2']?.name : null;
+            return second ? first + ' & ' + second : first;
+        },
+
+        /** The newest messages stay bright; older ones fade back. */
+        chatFade(index) {
+            const age = this.chatMessages.length - 1 - index;
+            return age < 4 ? 1 : Math.max(0.3, 1 - (age - 3) * 0.14);
+        },
+
+        /** A QR code to the watch page, where people chat from. */
+        drawChatQr(el) {
+            if (!el || typeof QRCode === 'undefined') return;
+            el.innerHTML = '';
+            new QRCode(el, { text: location.origin + '/games/ping-pong/watch', width: 208, height: 208, colorDark: '#06081b', colorLight: '#f5ecd6' });
+        },
 
         startChat(matchId) {
             this.chatFlashQueue = [];

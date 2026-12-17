@@ -174,7 +174,24 @@ class PingPongWatchPageTest extends TestCase
         $response->assertOk();
         $response->assertSee('data-chat-column', false);
         $response->assertSee('data-chat-flash', false);
-        $response->assertSee('lg:grid-cols-[3fr_2fr_3fr]', false);
+        $response->assertSee('lg:grid-cols-[5fr_4fr_5fr]', false);
+    }
+
+    public function test_playing_screen_draws_both_sides_the_moment_and_a_big_chat(): void
+    {
+        $html = $this->get('/games/ping-pong')->assertOk()->getContent();
+
+        $this->assertStringContainsString('data-table-side="left"', $html);
+        $this->assertStringContainsString('data-table-side="right"', $html);
+        $this->assertStringContainsString('data-table-moment', $html);
+        $this->assertStringContainsString("return { label: 'Deuce'", $html);
+        $this->assertStringContainsString("label: 'Game point'", $html);
+
+        // The table's chat is its own, readable from across the room, with its autoscroll hook.
+        $this->assertMatchesRegularExpression('/data-chat-column.*data-chat-scroll class="tb-msgs"/s', $html);
+        $this->assertStringContainsString('.tb-msg-body { margin: 0.4vh 0 0; font-size: clamp(22px, 3.3vh, 40px)', $html);
+        $this->assertStringContainsString('drawChatQr($el)', $html);
+        $this->assertStringContainsString("location.origin + '/games/ping-pong/watch'", $html);
     }
 
     public function test_chat_flash_covers_the_whole_screen_and_fits_its_text(): void
