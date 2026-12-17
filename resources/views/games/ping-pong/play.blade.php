@@ -585,6 +585,135 @@
         }
     </style>
 
+    {{-- The win screen: who won, read from across the room, for a few seconds after the last point. --}}
+    <style>
+        .won { --c: #ff5a4a; --glow: rgba(255, 90, 74, 0.5); --wash: rgba(255, 90, 74, 0.2); position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: clamp(10px, 2.2vh, 30px); padding: clamp(18px, 3vh, 44px) clamp(16px, 3vw, 48px); background: radial-gradient(120% 90% at 50% 0%, var(--wash), transparent 65%), #06081b; border: 2px solid var(--c); box-shadow: inset 0 0 160px var(--wash), 0 0 60px var(--wash); text-align: center; }
+        .won-right { --c: #3ec8ff; --glow: rgba(62, 200, 255, 0.5); --wash: rgba(62, 200, 255, 0.18); }
+        .won-confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+        .won-confetti i { position: absolute; top: -40px; border-radius: 2px; background: var(--c); opacity: 0.9; animation-name: wonFall; animation-timing-function: linear; animation-iteration-count: infinite; }
+        .won-confetti i.is-cream { background: #f5ecd6; }
+        @keyframes wonFall { to { transform: translateY(115vh) rotate(var(--spin)); } }
+        .won > :not(.won-confetti) { position: relative; }
+        .won-kicker { display: flex; gap: 18px; align-items: center; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: clamp(13px, 1.9vh, 22px); letter-spacing: 0.26em; text-transform: uppercase; color: rgba(245, 236, 214, 0.6); }
+        .won-kicker span + span::before { content: '·'; margin-right: 18px; color: rgba(245, 236, 214, 0.3); }
+        .won-who { display: flex; align-items: center; justify-content: center; gap: clamp(14px, 2vw, 30px); max-width: 100%; animation: wonRise 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+        .won-avatars { display: flex; flex: none; }
+        .won-avatars > * + * { margin-left: -18px; }
+        .won-avatar { width: clamp(64px, 12vh, 150px) !important; height: clamp(64px, 12vh, 150px) !important; font-size: clamp(22px, 4vh, 50px) !important; box-shadow: 0 0 0 4px #06081b, 0 0 40px var(--glow); }
+        .won-name { font-family: 'Anton', sans-serif; font-size: clamp(48px, 13vh, 170px); line-height: 0.9; text-transform: uppercase; color: var(--c); text-shadow: 0 0 60px var(--glow); min-width: 0; overflow-wrap: anywhere; }
+        .won-wins { display: block; font-size: 0.42em; color: #f5ecd6; text-shadow: none; letter-spacing: 0.04em; }
+        @keyframes wonRise { from { transform: translateY(30px) scale(0.92); opacity: 0; } to { transform: none; opacity: 1; } }
+        .won-score { display: flex; align-items: center; gap: clamp(16px, 2.5vw, 40px); font-family: 'Anton', sans-serif; font-size: clamp(80px, 22vh, 280px); line-height: 0.9; font-variant-numeric: tabular-nums; animation: wonRise 0.7s 0.15s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+        .won-score .is-left { color: #ff5a4a; }
+        .won-score .is-right { color: #3ec8ff; }
+        .won-score .is-lost { opacity: 0.35; }
+        .won-score .is-won { text-shadow: 0 0 70px var(--glow); }
+        .won-dash { font-size: 0.45em; color: rgba(245, 236, 214, 0.3); }
+        .won-elo { display: flex; gap: clamp(12px, 2vw, 28px); justify-content: center; flex-wrap: wrap; animation: wonRise 0.7s 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+        .won-elo-card { min-width: clamp(220px, 22vw, 380px); padding: clamp(10px, 1.6vh, 20px) clamp(16px, 1.6vw, 26px); border-radius: 20px; background: rgba(6, 8, 27, 0.65); border: 1px solid rgba(245, 236, 214, 0.12); text-align: left; }
+        .won-elo-card.is-left { border-top: 4px solid #ff5a4a; }
+        .won-elo-card.is-right { border-top: 4px solid #3ec8ff; }
+        .won-elo-name { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: clamp(12px, 1.6vh, 18px); letter-spacing: 0.16em; text-transform: uppercase; color: rgba(245, 236, 214, 0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30vw; }
+        .won-elo-row { display: flex; align-items: baseline; gap: 12px; margin-top: 4px; font-family: 'JetBrains Mono', monospace; }
+        .won-elo-delta { font-family: 'Anton', sans-serif; font-size: clamp(32px, 6vh, 72px); line-height: 1; }
+        .won-elo-delta.is-up { color: #9be7c4; }
+        .won-elo-delta.is-down { color: #ff5a4a; }
+        .won-elo-to { font-size: clamp(14px, 2vh, 24px); color: rgba(245, 236, 214, 0.55); }
+        .won-elo-to b { color: #f5ecd6; }
+        .won-elo-bonus { margin-top: 2px; font-family: 'JetBrains Mono', monospace; font-size: clamp(11px, 1.4vh, 15px); color: #ffd166; }
+        .won-note { font-family: 'JetBrains Mono', monospace; font-size: clamp(13px, 1.8vh, 20px); letter-spacing: 0.12em; text-transform: uppercase; color: rgba(245, 236, 214, 0.5); }
+        .won-actions { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; animation: wonRise 0.7s 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+        .won-btn { display: inline-flex; align-items: center; gap: 14px; padding: clamp(12px, 1.8vh, 20px) clamp(22px, 2vw, 36px); border-radius: 999px; font-family: 'Anton', sans-serif; font-size: clamp(20px, 3vh, 36px); text-transform: uppercase; letter-spacing: 0.02em; cursor: pointer; transition: transform 0.15s; }
+        .won-btn:hover { transform: scale(1.04); }
+        .won-btn kbd { font-family: 'JetBrains Mono', monospace; font-size: 0.45em; padding: 3px 8px; border-radius: 6px; border: 1px solid currentColor; opacity: 0.6; }
+        .won-btn.is-primary { background: var(--c); color: #06081b; border: 0; box-shadow: 0 0 40px var(--glow); }
+        .won-btn.is-ghost { background: transparent; color: #f5ecd6; border: 2px solid rgba(245, 236, 214, 0.3); }
+        .won-btn[disabled] { opacity: 0.5; cursor: wait; }
+        .won-count { font-family: 'JetBrains Mono', monospace; font-size: 0.5em; opacity: 0.7; }
+        @media (max-width: 640px) {
+            .won-who { flex-direction: column; gap: 10px; }
+            .won-avatar { width: 72px !important; height: 72px !important; font-size: 26px !important; }
+            .won-name { font-size: 52px; }
+            .won-score { font-size: 120px; }
+            .won-elo-card { min-width: 0; flex: 1 1 140px; }
+            .won-elo-row { flex-direction: column; align-items: flex-start; gap: 2px; }
+            .won-elo-delta { font-size: 40px; }
+            .won-elo-to { white-space: nowrap; font-size: 14px; }
+            .won-btn { font-size: 22px; }
+        }
+    </style>
+
+    <!-- SCREEN: WON -->
+    <template x-if="screen === 'won'">
+        <div class="won" :class="'won-' + winnerSide()" data-win-screen>
+            <div class="won-confetti" aria-hidden="true">
+                <template x-for="piece in wonConfetti()" :key="piece.i">
+                    <i :class="piece.cream && 'is-cream'"
+                       :style="`left:${piece.left}%;width:${piece.size}px;height:${Math.round(piece.size * 0.45)}px;animation-delay:${piece.delay}s;animation-duration:${piece.duration}s;--spin:${piece.spin}deg`"></i>
+                </template>
+            </div>
+
+            <div class="won-kicker">
+                <span x-text="match.tournament_id ? 'Tournament match' : (match.free_play ? 'Free play' : 'Match over')"></span>
+                <span x-text="timerDisplay"></span>
+            </div>
+
+            <div class="won-who">
+                <div class="won-avatars">
+                    <x-player-avatar-js name="match['player_' + winnerSide()]?.name" url="match['player_' + winnerSide()]?.avatar_url" size="lg" class="won-avatar" />
+                    <template x-if="mode === '2v2'">
+                        <x-player-avatar-js name="match['team_' + winnerSide() + '_player2']?.name" url="match['team_' + winnerSide() + '_player2']?.avatar_url" size="lg" class="won-avatar" />
+                    </template>
+                </div>
+                <div class="won-name">
+                    <span x-text="tableSideName(winnerSide())"></span>
+                    <span class="won-wins" x-text="mode === '2v2' ? 'win the match' : 'wins the match'"></span>
+                </div>
+            </div>
+
+            <div class="won-score" data-win-score>
+                <span class="is-left" :class="winnerSide() === 'left' ? 'is-won' : 'is-lost'" x-text="match.player_left_score ?? 0"></span>
+                <span class="won-dash">–</span>
+                <span class="is-right" :class="winnerSide() === 'right' ? 'is-won' : 'is-lost'" x-text="match.player_right_score ?? 0"></span>
+            </div>
+
+            <template x-if="wonElo('left') && wonElo('right')">
+                <div class="won-elo" data-win-elo>
+                    <template x-for="side in ['left', 'right']" :key="side">
+                        <div class="won-elo-card" :class="'is-' + side">
+                            <div class="won-elo-name" x-text="tableSideName(side)"></div>
+                            <div class="won-elo-row">
+                                <span class="won-elo-delta" :class="wonElo(side).total >= 0 ? 'is-up' : 'is-down'"
+                                      x-text="(wonElo(side).total >= 0 ? '+' : '') + wonElo(side).total"></span>
+                                <span class="won-elo-to" x-show="mode !== '2v2' && wonElo(side).after !== null">
+                                    <span x-text="wonElo(side).before"></span> → <b x-text="wonElo(side).after"></b>
+                                </span>
+                                <span class="won-elo-to" x-show="mode === '2v2'">team ELO</span>
+                            </div>
+                            <div class="won-elo-bonus" x-show="wonElo(side).bonus > 0" x-text="'incl. +' + wonElo(side).bonus + ' streak bonus'"></div>
+                        </div>
+                    </template>
+                </div>
+            </template>
+            <template x-if="match.free_play || match.tournament_id">
+                <div class="won-note" x-text="match.tournament_id ? 'Tournament match: no ELO change' : 'Free play: no ELO change'"></div>
+            </template>
+
+            <div class="won-actions">
+                <template x-if="!readOnly && !match.tournament_id">
+                    <button type="button" class="won-btn is-primary" @click="rematchFromWinScreen()" :disabled="rematching">
+                        <span x-text="rematching ? 'Setting up…' : 'Rematch'"></span><kbd>R</kbd>
+                    </button>
+                </template>
+                <button type="button" class="won-btn is-ghost" @click="leaveWinScreen()">
+                    <span x-text="match.tournament_id ? 'Bracket' : 'Match report'"></span>
+                    <span class="won-count" x-text="wonCountdown + 's'"></span>
+                    <kbd x-show="!readOnly">Enter</kbd>
+                </button>
+            </div>
+        </div>
+    </template>
+
     <!-- SCREEN: PLAYING -->
     <template x-if="screen === 'playing'">
         <div class="pph-stage relative flex flex-col gap-4 flex-1 min-h-0 overflow-hidden rounded-3xl p-5 md:p-7">
@@ -785,6 +914,10 @@ function pingPong() {
         readOnly: @json($readOnly ?? !empty($preloadedMatchId)),
 
         screen: 'home',
+        WON_SECONDS: 15,
+        wonCountdown: 0,
+        wonTimer: null,
+        rematching: false,
         mode: '1v1',
         leaderboard: [],
         offices: [],
@@ -1340,13 +1473,13 @@ function pingPong() {
                     }
                     this.match = data;
 
-                    if (data.is_complete && this.screen === 'playing') {
-                        this.stopTimer();
-                        window.location.href = data.tournament_id
-                            ? '/games/ping-pong/tournaments/' + data.tournament_id
-                            : '/games/ping-pong/matches/' + data.id + '?from=game';
-                    }
+                    if (data.is_complete && this.screen === 'playing') this.finishMatch(data);
                 }
+            }).listen('.match.rematched', (e) => {
+                // A remote asked for the rematch: the table follows to its lobby.
+                if (this.screen !== 'won' || !e?.lobbyCode) return;
+                clearInterval(this.wonTimer);
+                window.location.href = '/games/ping-pong?lobby=' + encodeURIComponent(e.lobbyCode);
             }).listen('.match.abandoned', () => {
                 if (this.screen === 'playing') {
                     this.stopTimer();
@@ -1590,16 +1723,101 @@ function pingPong() {
                 const data = await res.json();
                 this.match = data;
 
-                if (data.is_complete) {
-                    this.stopTimer();
-                    window.location.href = data.tournament_id
-                            ? '/games/ping-pong/tournaments/' + data.tournament_id
-                            : '/games/ping-pong/matches/' + data.id + '?from=game';
-                }
+                if (data.is_complete) this.finishMatch(data);
             } catch (err) {
                 console.error('Error updating score:', err);
             }
             this.loading = false;
+        },
+
+        // --- THE WIN SCREEN ---
+
+        /**
+         * A match just ended: the table shows who won for a few seconds (score, ELO, a
+         * rematch), then moves on to the match page, or the bracket for a tournament.
+         */
+        async finishMatch(data) {
+            if (this.screen === 'won') return;
+            this.stopTimer();
+            this.destroyLivePlayer();
+            this.match = data;
+            this.wonCountdown = this.WON_SECONDS;
+            this.screen = 'won';
+            this.wonTimer = setInterval(() => {
+                this.wonCountdown--;
+                if (this.wonCountdown <= 0) this.leaveWinScreen();
+            }, 1000);
+
+            // The score event doesn't carry the ELO changes: the match itself does.
+            try {
+                const res = await fetch(`${this.API}/matches/${data.id}`);
+                if (res.ok) {
+                    const full = await res.json();
+                    if (this.screen === 'won' && full.id === this.match.id) this.match = full;
+                }
+            } catch (err) {
+                // The screen still shows the winner and the score.
+            }
+        },
+
+        leaveWinScreen() {
+            clearInterval(this.wonTimer);
+            window.location.href = this.match.tournament_id
+                ? '/games/ping-pong/tournaments/' + this.match.tournament_id
+                : '/games/ping-pong/matches/' + this.match.id + '?from=game';
+        },
+
+        async rematchFromWinScreen() {
+            if (this.rematching || this.match.tournament_id) return;
+            this.rematching = true;
+            clearInterval(this.wonTimer);
+            try {
+                const res = await fetch(`${this.API}/matches/${this.match.id}/rematch`, {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': this.csrf },
+                });
+                if (res.ok) {
+                    const lobby = await res.json();
+                    window.location.href = '/games/ping-pong?lobby=' + encodeURIComponent(lobby.lobby_code);
+                    return;
+                }
+            } catch (err) {
+                // Fall through to the match page.
+            }
+            this.leaveWinScreen();
+        },
+
+        /** 'left' or 'right', whoever has more points. */
+        winnerSide() {
+            return (this.match?.player_left_score ?? 0) > (this.match?.player_right_score ?? 0) ? 'left' : 'right';
+        },
+
+        /** A side's ELO move: before, after and the total change (bonuses included); null without ELO. */
+        wonElo(side) {
+            const change = this.match?.elo_changes?.[side];
+            if (!change) return null;
+            const total = (change.change ?? 0) + (change.streak_bonus ?? 0) + (change.streak_breaker_bonus ?? 0);
+            return {
+                before: change.before ?? null,
+                after: change.after ?? null,
+                total,
+                bonus: (change.streak_bonus ?? 0) + (change.streak_breaker_bonus ?? 0),
+            };
+        },
+
+        /** The confetti, in the winner's colour and cream; fixed per match so it doesn't reshuffle. */
+        wonConfetti() {
+            let seed = this.match?.id ?? 1;
+            const rand = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+            return Array.from({ length: 46 }, (_, i) => ({
+                i,
+                left: (rand() * 100).toFixed(1),
+                delay: (rand() * 2.4).toFixed(2),
+                duration: (2.8 + rand() * 2.6).toFixed(2),
+                size: Math.round(8 + rand() * 12),
+                spin: Math.round(rand() * 720 - 360),
+                cream: rand() < 0.3,
+            }));
         },
 
         // --- NAVIGATION ---
@@ -1630,6 +1848,16 @@ function pingPong() {
                     break;
                 case 'playing':
                     this.handlePlayingNav(e);
+                    break;
+                case 'won':
+                    if (this.readOnly) break;
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        this.leaveWinScreen();
+                    } else if (e.key === 'r' || e.key === 'R') {
+                        e.preventDefault();
+                        this.rematchFromWinScreen();
+                    }
                     break;
             }
         },

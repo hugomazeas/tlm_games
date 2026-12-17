@@ -929,6 +929,29 @@
             }
             .tag-chip-icon { font-size: 2.4rem; }
         }
+
+        /* The sheet's header: the title over a bar draining to the auto-close, and a big close button. */
+        .tag-sheet-header { gap: 16px; }
+        .tag-sheet-heading { flex: 1; min-width: 0; }
+        .tag-sheet-drain { margin-top: 8px; height: 4px; border-radius: 999px; background: rgba(245, 236, 214, 0.1); overflow: hidden; }
+        .tag-sheet-drain i { display: block; height: 100%; width: 100%; background: #ffd166; transform-origin: left; }
+        @keyframes tagDrain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+        .tag-sheet-close {
+            flex: none;
+            width: 68px;
+            height: 68px;
+            padding: 0;
+            border-radius: 50%;
+            border: 2px solid rgba(245, 236, 214, 0.35);
+            background: rgba(245, 236, 214, 0.1);
+            color: #f5ecd6;
+            font-size: 2.6rem;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .tag-sheet-close.tapped, .tag-sheet-close:active { background: rgba(245, 236, 214, 0.25); }
     </style>
 </head>
 <body>
@@ -969,7 +992,10 @@
         <!-- Tag Sheet -->
         <div class="tag-sheet" id="tagSheet">
             <div class="tag-sheet-header">
-                <div class="tag-sheet-title" id="tagSheetTitle">Tag point</div>
+                <div class="tag-sheet-heading">
+                    <div class="tag-sheet-title" id="tagSheetTitle">Tag point</div>
+                    <div class="tag-sheet-drain" aria-hidden="true"><i id="tagSheetDrain"></i></div>
+                </div>
                 <button class="tag-sheet-close" id="tagSheetClose" aria-label="Close">×</button>
             </div>
             <div class="tag-row">
@@ -1108,12 +1134,13 @@
         let currentLeftScore = 0;
         let currentRightScore = 0;
         let matchData = null;
-        let lastPointId = null;
         let lastPointTags = { shot_type: null, net_edge: false, table_edge: false, clip_requested: false, point_cause: null, error_type: null, serve_point: false, body_hit: false };
+        // The point the open sheet tags: { id (null until the server answers the +1), tags, dirty, sending, tries }.
+        let tagPoint = null;
         let tagSheetTimer = null;
         let pendingEndgameData = null;
         let deferEndgameForTagging = false;
-        const TAG_SHEET_AUTO_DISMISS_MS = 6000;
+        const TAG_SHEET_AUTO_DISMISS_MS = 3000;
 
         // DOM elements
         const scoreboard = document.getElementById('scoreboard');
@@ -1181,6 +1208,7 @@
 
         const tagSheet = document.getElementById('tagSheet');
         const tagSheetClose = document.getElementById('tagSheetClose');
+        const tagSheetDrain = document.getElementById('tagSheetDrain');
         const tagConfirm = document.getElementById('tagConfirm');
         const tagChipForehand = document.getElementById('tagForehand');
         const tagChipBackhand = document.getElementById('tagBackhand');
@@ -1232,12 +1260,13 @@
             errorTypeRow.style.display = 'none';
         }
 
+        // Opens on the tap, before the server has answered: the tags wait for the point's id.
         function showTagSheet() {
             resetTagChipUI();
             lastPointTags = { shot_type: null, net_edge: false, table_edge: false, clip_requested: false, point_cause: null, error_type: null, serve_point: false, body_hit: false };
+            tagPoint = { id: null, tags: lastPointTags, dirty: false, sending: false, tries: 0 };
             tagSheet.classList.add('visible');
-            if (tagSheetTimer) clearTimeout(tagSheetTimer);
-            tagSheetTimer = setTimeout(hideTagSheet, TAG_SHEET_AUTO_DISMISS_MS);
+            bumpTagSheetTimer();
         }
 
         function hideTagSheet() {
@@ -1253,9 +1282,13 @@
             }
         }
 
+        // Closes 3 s after the last touch; the bar under the title drains meanwhile.
         function bumpTagSheetTimer() {
             if (tagSheetTimer) clearTimeout(tagSheetTimer);
             tagSheetTimer = setTimeout(hideTagSheet, TAG_SHEET_AUTO_DISMISS_MS);
+            tagSheetDrain.style.animation = 'none';
+            void tagSheetDrain.offsetWidth;
+            tagSheetDrain.style.animation = `tagDrain ${TAG_SHEET_AUTO_DISMISS_MS}ms linear forwards`;
         }
 
         function flashTagConfirm() {
@@ -1263,20 +1296,19 @@
             setTimeout(() => tagConfirm.classList.remove('visible'), 900);
         }
 
-        async function sendTagUpdate() {
-            if (!lastPointId) return;
-            const payload = {
-                shot_type: lastPointTags.shot_type,
-                net_edge: lastPointTags.net_edge,
-                table_edge: lastPointTags.table_edge,
-                clip_requested: lastPointTags.clip_requested,
-                point_cause: lastPointTags.point_cause,
-                error_type: lastPointTags.error_type,
-                serve_point: lastPointTags.serve_point,
-                body_hit: lastPointTags.body_hit,
-            };
+        /**
+         * Sends a point's tags once its id is known, one request at a time: edits made while one
+         * is on its way go in the next, so the last state always wins. Best effort: a failed
+         * send is retried twice, then dropped.
+         */
+        async function syncTags(point) {
+            if (!point || !point.id || point.sending || !point.dirty) return;
+            point.sending = true;
+            point.dirty = false;
+            const payload = { ...point.tags };
+            let sent = false;
             try {
-                const res = await fetch(`${API}/points/${lastPointId}`, {
+                const res = await fetch(`${API}/points/${point.id}`, {
                     method: 'PATCH',
                     headers: {
                         'Content-Type': 'application/json',
@@ -1284,16 +1316,26 @@
                     },
                     body: JSON.stringify(payload),
                 });
-                if (res.ok) {
-                    flashTagConfirm();
-                }
+                sent = res.ok;
             } catch (err) {
-                // swallow — best-effort tagging
+                sent = false;
+            }
+            point.sending = false;
+            if (!sent && point.tries < 2) {
+                point.tries++;
+                point.dirty = true;
+                setTimeout(() => syncTags(point), 1000);
+                return;
+            }
+            if (point.dirty) {
+                syncTags(point);
+            } else if (sent) {
+                flashTagConfirm();
             }
         }
 
         function handleTagChip(tag, value) {
-            if (!lastPointId) return;
+            if (!tagPoint || !tagSheet.classList.contains('visible')) return;
             bumpTagSheetTimer();
             if (tag === 'cause') {
                 if (lastPointTags.point_cause === value) {
@@ -1361,7 +1403,8 @@
                 lastPointTags.clip_requested = !lastPointTags.clip_requested;
                 tagChipClip.classList.toggle('selected', lastPointTags.clip_requested);
             }
-            sendTagUpdate();
+            tagPoint.dirty = true;
+            syncTags(tagPoint);
         }
 
         addTouchHandler(tagChipCauseEarned, () => handleTagChip('cause', 'winner'));
@@ -1423,6 +1466,22 @@
             hideTagSheet();
             deferEndgameForTagging = deferEndgameAfterScore;
 
+            // A point: the sheet and the new score show at once, the server catches up.
+            let point = null;
+            if (action === 'increment') {
+                showTagSheet();
+                point = tagPoint;
+                (SIDE === 'left' ? leftScore : rightScore).textContent = (SIDE === 'left' ? currentLeftScore : currentRightScore) + 1;
+            }
+            const pointRefused = () => {
+                if (point && tagPoint === point) {
+                    tagPoint = null;
+                    hideTagSheet();
+                }
+                deferEndgameForTagging = false;
+                if (matchData) renderMatch(matchData);
+            };
+
             try {
                 const res = await fetch(`${API}/matches/${MATCH_ID}`, {
                     method: 'PATCH',
@@ -1435,22 +1494,25 @@
                 const data = await res.json();
 
                 if (res.ok) {
-                    if (action === 'increment' && data.last_point_id) {
-                        lastPointId = data.last_point_id;
-                        showTagSheet();
-                    } else if (action === 'decrement') {
-                        lastPointId = null;
+                    if (action === 'increment' && data.last_point_id && point) {
+                        point.id = data.last_point_id;
+                        syncTags(point);
+                    } else if (action === 'increment') {
+                        // No point to tag after all: put the sheet away.
+                        if (tagPoint === point) {
+                            tagPoint = null;
+                            hideTagSheet();
+                        }
                         deferEndgameForTagging = false;
                     } else {
                         deferEndgameForTagging = false;
                     }
                     renderMatch(data);
                 } else {
-                    deferEndgameForTagging = false;
+                    pointRefused();
                 }
             } catch (err) {
-                deferEndgameForTagging = false;
-                // Silently ignore
+                pointRefused();
             }
             isUpdating = false;
         }
