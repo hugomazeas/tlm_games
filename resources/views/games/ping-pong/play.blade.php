@@ -549,11 +549,6 @@
         .tb-empty { margin: auto; text-align: center; padding: 2vh 1vw; }
         .tb-empty-t { font-family: 'Anton', sans-serif; font-size: clamp(26px, 4vh, 46px); text-transform: uppercase; color: rgba(245, 236, 214, 0.55); }
         .tb-empty-s { margin-top: 0.6vh; font-size: clamp(14px, 1.9vh, 20px); color: rgba(245, 236, 214, 0.4); }
-        .tb-qr { flex-shrink: 0; display: flex; align-items: center; gap: clamp(12px, 1vw, 18px); margin-top: 1.2vh; padding-top: 1.2vh; border-top: 1px solid rgba(245, 236, 214, 0.1); }
-        .tb-qr-code { flex: none; padding: 6px; border-radius: 12px; background: #f5ecd6; }
-        .tb-qr-code img, .tb-qr-code canvas { display: block; width: clamp(56px, 9vh, 104px) !important; height: clamp(56px, 9vh, 104px) !important; }
-        .tb-qr-t { font-family: 'Anton', sans-serif; font-size: clamp(18px, 2.6vh, 30px); line-height: 1.05; text-transform: uppercase; color: #f5ecd6; }
-        .tb-qr-s { margin-top: 4px; font-size: clamp(12px, 1.6vh, 17px); color: rgba(245, 236, 214, 0.5); }
         .tb-elo { width: 100%; display: flex; justify-content: center; flex-shrink: 0; }
         .tb-elo > div { margin-top: 1.2vh !important; }
         /* 2v2: one column per teammate, the stakes only, so the card is no taller than 1v1's. */
@@ -574,7 +569,6 @@
         @media (max-width: 1023px) {
             .tb-score { font-size: clamp(90px, 22vh, 220px); }
             .tb-name { font-size: clamp(22px, 4.4vh, 48px); }
-            .tb-qr { display: none; }
             .tb-moment { position: static; transform: none; order: 3; flex-basis: 100%; justify-content: center; font-size: 22px; padding: 4px 14px; }
             .tb-msgs { min-height: 32vh; }
         }
@@ -693,14 +687,6 @@
                                 </div>
                             </template>
                         </div>
-
-                        <footer class="tb-qr">
-                            <div class="tb-qr-code" x-init="$nextTick(() => drawChatQr($el))" aria-hidden="true"></div>
-                            <div>
-                                <div class="tb-qr-t">Scan to watch &amp; chat</div>
-                                <div class="tb-qr-s">Your messages land on this screen</div>
-                            </div>
-                        </footer>
                     </div>
                 </section>
 
@@ -1499,13 +1485,6 @@ function pingPong() {
         chatFade(index) {
             const age = this.chatMessages.length - 1 - index;
             return age < 4 ? 1 : Math.max(0.3, 1 - (age - 3) * 0.14);
-        },
-
-        /** A QR code to the watch page, where people chat from. */
-        drawChatQr(el) {
-            if (!el || typeof QRCode === 'undefined') return;
-            el.innerHTML = '';
-            new QRCode(el, { text: location.origin + '/games/ping-pong/watch', width: 208, height: 208, colorDark: '#06081b', colorLight: '#f5ecd6' });
         },
 
         startChat(matchId) {

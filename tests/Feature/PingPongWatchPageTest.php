@@ -190,8 +190,7 @@ class PingPongWatchPageTest extends TestCase
         // The table's chat is its own, readable from across the room, with its autoscroll hook.
         $this->assertMatchesRegularExpression('/data-chat-column.*data-chat-scroll class="tb-msgs"/s', $html);
         $this->assertStringContainsString('.tb-msg-body { margin: 0.4vh 0 0; font-size: clamp(22px, 3.3vh, 40px)', $html);
-        $this->assertStringContainsString('drawChatQr($el)', $html);
-        $this->assertStringContainsString("location.origin + '/games/ping-pong/watch'", $html);
+        $this->assertStringNotContainsString('drawChatQr', $html);
     }
 
     public function test_chat_flash_covers_the_whole_screen_and_fits_its_text(): void
