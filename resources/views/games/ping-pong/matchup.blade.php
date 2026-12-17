@@ -162,8 +162,8 @@
                 <div class="fact-s" x-text="nameOf(lastGame().winner) + ' won · ' + dayLabel(lastGame().played_at)"></div>
             </div>
             <div class="fact">
-                <div class="fact-v" :class="currentRun().side === 'a' ? 'ca' : 'cb'" x-text="currentRun().count + ' in a row'"></div>
-                <div class="fact-l">Current run</div>
+                <div class="fact-v" :class="currentRun().side === 'a' ? 'ca' : 'cb'" x-text="currentRun().count"></div>
+                <div class="fact-l" x-text="currentRun().count === 1 ? 'Won the last one' : 'Won in a row'"></div>
                 <div class="fact-s" x-text="nameOf(currentRun().side)"></div>
             </div>
             <div class="fact">
