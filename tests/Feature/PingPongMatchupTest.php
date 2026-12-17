@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Games\PingPong\Models\PingPongClip;
 use App\Games\PingPong\Models\PingPongMatch;
 use App\Games\PingPong\Models\PingPongPoint;
+use App\Games\PingPong\Models\PingPongRating;
 use App\Games\PingPong\Models\PingPongRecording;
 use App\Games\PingPong\Services\MatchupAnalysisService;
 use App\Models\Player;
@@ -198,6 +199,28 @@ class PingPongMatchupTest extends TestCase
             ->assertJsonPath('player_b.name', 'Bob')
             ->assertJsonPath('record.games_total', 1)
             ->assertJsonStructure(['lanes', 'summary', 'window', 'games_with_points']);
+    }
+
+    public function test_api_returns_every_game_oldest_first_from_player_a_side_and_current_ratings(): void
+    {
+        $first = $this->match(['left', 'left'], ['ended_at' => Carbon::parse('2026-07-01 10:00:00')]);
+        // Bob on the left this time, and he wins: scores still read from Ann's side
+        $second = $this->match(['left', 'left', 'right'], [
+            'player_left_id' => $this->bob->id, 'player_right_id' => $this->ann->id,
+            'ended_at' => Carbon::parse('2026-07-02 10:00:00'),
+        ]);
+        PingPongRating::create(['player_id' => $this->ann->id, 'mode' => '1v1', 'elo_rating' => 1234]);
+
+        $this->getJson("/games/ping-pong/api/matchup/{$this->ann->id}/{$this->bob->id}")
+            ->assertOk()
+            ->assertJsonPath('history.0.match_id', $first->id)
+            ->assertJsonPath('history.0.winner', 'a')
+            ->assertJsonPath('history.1.match_id', $second->id)
+            ->assertJsonPath('history.1.winner', 'b')
+            ->assertJsonPath('history.1.score_a', 1)
+            ->assertJsonPath('history.1.score_b', 2)
+            ->assertJsonPath('player_a.elo', 1234)
+            ->assertJsonPath('player_b.elo', null);
     }
 
     public function test_api_rejects_a_matchup_of_a_player_against_themselves(): void
