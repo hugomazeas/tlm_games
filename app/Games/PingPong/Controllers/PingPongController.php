@@ -5,6 +5,7 @@ namespace App\Games\PingPong\Controllers;
 use App\Games\PingPong\Models\PingPongLobby;
 use App\Games\PingPong\Models\PingPongMatch;
 use App\Games\PingPong\Models\PingPongSeason;
+use App\Games\PingPong\Services\OfficeStatsService;
 use App\Games\PingPong\Services\PointAwardsService;
 use App\Http\Controllers\Controller;
 use App\Models\Player;
@@ -92,9 +93,9 @@ class PingPongController extends Controller
         ]);
     }
 
-    public function stats()
+    public function stats(OfficeStatsService $officeStats)
     {
-        return view('games.ping-pong.stats');
+        return view('games.ping-pong.stats', ['office' => $officeStats->summary()]);
     }
 
     public function watch()
