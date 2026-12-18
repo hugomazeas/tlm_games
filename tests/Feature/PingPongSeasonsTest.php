@@ -115,6 +115,22 @@ class PingPongSeasonsTest extends TestCase
         $this->assertSame(1216, $this->elo($this->ada));
     }
 
+    public function test_a_new_season_starts_on_the_1st_at_midnight_in_the_offices_timezone(): void
+    {
+        $this->play($this->ada, $this->bo);
+
+        // Midnight UTC is still Dec 31 at 19:00 in Quebec.
+        $this->travelTo(Carbon::parse('2027-01-01 00:00:00'));
+        $this->artisan('schedule:run')->assertSuccessful();
+        $this->assertSame('Season 1', PingPongSeason::current()->name);
+
+        $this->travelTo(Carbon::parse('2027-01-01 05:00:00'));
+        $this->artisan('schedule:run')->assertSuccessful();
+        $this->assertSame('Season 2', PingPongSeason::current()->name);
+        $this->assertSame(1216, PingPongSeason::where('name', 'Season 1')->sole()->standings['1v1'][0]['elo_rating']);
+        $this->assertSame(1200, $this->elo($this->ada));
+    }
+
     public function test_elo_starts_over_while_the_other_stats_stay_all_time(): void
     {
         $this->play($this->ada, $this->bo);
