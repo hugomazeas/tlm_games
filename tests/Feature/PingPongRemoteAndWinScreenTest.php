@@ -50,6 +50,17 @@ class PingPongRemoteAndWinScreenTest extends TestCase
         $this->assertMatchesRegularExpression('/\.tag-sheet-close \{\s*flex: none;\s*width: 68px;\s*height: 68px;/', $html);
     }
 
+    public function test_the_left_remote_reads_the_chat_aloud_in_a_british_voice(): void
+    {
+        $html = $this->remoteHtml();
+
+        $this->assertStringContainsString("if (SIDE === 'left') readChatAloud();", $html);
+        $this->assertStringContainsString("echoInstance.channel('ping-pong.match.' + MATCH_ID + '.chat')", $html);
+        $this->assertStringContainsString(".listen('.chat.message-posted'", $html);
+        $this->assertStringContainsString("line.lang = 'en-GB';", $html);
+        $this->assertStringContainsString("document.addEventListener('touchend', unlock);", $html);
+    }
+
     public function test_the_table_shows_a_win_screen_before_the_match_page(): void
     {
         $html = $this->get('/games/ping-pong')->assertOk()->getContent();

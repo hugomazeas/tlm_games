@@ -1766,6 +1766,37 @@
             }
         }
 
+        // The left player's phone reads the match's chat aloud in a British voice, like Twitch's TTS.
+        // ponytail: the phone's own en-GB voice; the real Brian is Amazon Polly's and needs an AWS key.
+        function readChatAloud() {
+            if (!('speechSynthesis' in window)) return;
+            speechSynthesis.getVoices(); // Chrome loads the list on the first call.
+            const BRITISH_MALE = /Daniel|Arthur|UK English Male|George|Ryan|Brian|Oliver/i;
+            const britishVoice = () => {
+                const voices = speechSynthesis.getVoices().filter((v) => v.lang.replace('_', '-').startsWith('en-GB'));
+                return voices.find((v) => BRITISH_MALE.test(v.name)) || voices[0] || null;
+            };
+            // Phones only speak after a touch on the page: the first tap unlocks it. Messages before it are skipped.
+            let unlocked = false;
+            const unlock = () => {
+                unlocked = true;
+                speechSynthesis.speak(new SpeechSynthesisUtterance(' '));
+                document.removeEventListener('touchend', unlock);
+                document.removeEventListener('click', unlock);
+            };
+            document.addEventListener('touchend', unlock);
+            document.addEventListener('click', unlock);
+
+            echoInstance.channel('ping-pong.match.' + MATCH_ID + '.chat')
+                .listen('.chat.message-posted', (e) => {
+                    if (!unlocked || !e.message) return;
+                    const line = new SpeechSynthesisUtterance(`${e.message.player.name} says ${e.message.body}`);
+                    line.lang = 'en-GB';
+                    line.voice = britishVoice();
+                    speechSynthesis.speak(line);
+                });
+        }
+
         // Initial load
         async function init() {
             await registerConnection();
@@ -1778,6 +1809,7 @@
                 leftNames.textContent = 'Error loading match';
             }
             subscribeToMatch();
+            if (SIDE === 'left') readChatAloud();
         }
 
         init();
