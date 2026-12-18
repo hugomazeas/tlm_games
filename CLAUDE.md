@@ -153,7 +153,9 @@ public function boot(): void
 - `ping_pong_seasons`: one open (`ended_at` null; the migration opened Season 1 at the first match).
   `php artisan pingpong:new-season [name]` (asks first) ends it: its final leaderboard per mode goes
   in `standings` (everyone with a ranked match in it, by ELO, ties sharing a rank), every ELO goes
-  back to 1200 and the next season opens (`EloService::startNewSeason`).
+  back to 1200 and the next season opens (`EloService::startNewSeason`). The scheduler does the
+  same on its own every 1st at midnight, offices' time (`routes/console.php`, run by supervisord's
+  `scheduler` program in the app container only); a run missed while it's down isn't caught up.
 - The reset is in the change log too: a `season_reset` row per player and mode (no match, minus their
   total), so **ELO = 1200 + the sum of a player's changes** still holds wherever it's rebuilt (win
   probability). Code that walks changes by match or by day must skip `season_reset` or start at
