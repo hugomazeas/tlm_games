@@ -177,7 +177,9 @@
     .md .timeline-panel { max-height: 450px; overflow-y: auto; border: 1px solid rgba(245, 236, 214, 0.1); border-radius: 12px; background: rgba(245, 236, 214, 0.02); }
     .md .timeline-panel::-webkit-scrollbar { width: 4px; }
     .md .timeline-panel::-webkit-scrollbar-thumb { background: rgba(245, 236, 214, 0.15); border-radius: 2px; }
-    .md .timeline-header { position: sticky; top: 0; z-index: 1; padding: 11px 14px; background: rgba(8, 11, 30, 0.97); border-bottom: 1px solid rgba(245, 236, 214, 0.08); }
+    .md .csv-link { color: #ffd166; text-decoration: none; white-space: nowrap; }
+    .md .csv-link:hover { text-decoration: underline; }
+    .md .timeline-header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; gap: 10px; padding: 11px 14px; background: rgba(8, 11, 30, 0.97); border-bottom: 1px solid rgba(245, 236, 214, 0.08); }
     .md .timeline-item { display: flex; align-items: center; gap: 10px; padding: 7px 14px; cursor: pointer; border-bottom: 1px solid rgba(245, 236, 214, 0.04); transition: background 0.15s; }
     .md .timeline-item:hover { background: rgba(245, 236, 214, 0.05); }
     .md .timeline-item.active { background: rgba(255, 209, 102, 0.1); }
@@ -392,7 +394,10 @@
                             </template>
                         </div>
                         <div class="timeline-panel" x-show="pointTimestamps().length > 0">
-                            <div class="timeline-header md-label">Points</div>
+                            <div class="timeline-header md-label">
+                                <span>Points</span>
+                                <a class="csv-link" href="/games/ping-pong/api/matches/{{ $matchId }}/points.csv" download>Export CSV</a>
+                            </div>
                             <template x-for="pt in pointTimestamps()" :key="pt.number">
                                 <div class="timeline-item"
                                      :class="{ active: activePoint === pt.number }"
@@ -465,6 +470,9 @@
                     <div class="md-head">
                         <span class="md-title">Match flow</span>
                         <span class="md-eyebrow" x-text="report.n + ' points'"></span>
+                        {{-- With a video, the export sits in the point list beside it --}}
+                        <a class="csv-link md-label ml-auto" x-show="!match.recording?.video_url"
+                           href="/games/ping-pong/api/matches/{{ $matchId }}/points.csv" download>Export CSV</a>
                     </div>
 
                     <div class="md-facts">

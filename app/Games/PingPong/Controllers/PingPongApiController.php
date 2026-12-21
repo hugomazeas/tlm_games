@@ -39,6 +39,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PingPongApiController extends Controller
 {
@@ -657,6 +658,53 @@ class PingPongApiController extends Controller
         }
 
         return response()->json($stats);
+    }
+
+    /**
+     * A match's points as a CSV, one row each. The video time is where the point
+     * was scored in the main video, empty when the match has no finished video.
+     */
+    public function exportPoints(int $id): StreamedResponse
+    {
+        $match = PingPongMatch::includingTournaments()
+            ->with(['playerLeft', 'playerRight', 'teamLeftPlayer2', 'teamRightPlayer2', 'points', 'recording'])
+            ->findOrFail($id);
+
+        $names = [
+            'left' => collect([$match->playerLeft, $match->teamLeftPlayer2])->filter()->pluck('name')->join(' & '),
+            'right' => collect([$match->playerRight, $match->teamRightPlayer2])->filter()->pluck('name')->join(' & '),
+        ];
+        $videoStart = $match->recording?->video_url ? $match->recording->created_at : null;
+
+        return response()->streamDownload(function () use ($match, $names, $videoStart): void {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\u{FEFF}"); // without it Excel garbles accented names
+
+            fputcsv($out, [
+                'point', 'video_time_seconds', 'scored_by', 'side', 'left_score', 'right_score',
+                'cause', 'shot', 'error', 'serve', 'net_edge', 'table_edge', 'body_hit',
+            ], escape: '');
+
+            foreach ($match->points as $point) {
+                fputcsv($out, [
+                    $point->point_number,
+                    $videoStart ? max(0, round($videoStart->diffInSeconds($point->created_at), 1)) : '',
+                    $names[$point->scoring_side],
+                    $point->scoring_side,
+                    $point->left_score_after,
+                    $point->right_score_after,
+                    $point->point_cause,
+                    $point->shot_type,
+                    $point->error_type,
+                    (int) $point->serve_point,
+                    (int) $point->net_edge,
+                    (int) $point->table_edge,
+                    (int) $point->body_hit,
+                ], escape: '');
+            }
+
+            fclose($out);
+        }, "match-{$match->id}-points.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function getMatch(int $id): JsonResponse
